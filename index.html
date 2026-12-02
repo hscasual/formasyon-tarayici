@@ -99,7 +99,7 @@ button:focus-visible,.drop:focus-within{outline:3px solid var(--accent);outline-
   }
 
   function setImage(f){
-    if(!f || !/^image\//.test(f.type || '')){
+   if(!f || (f.type && !/^image\//.test(f.type))){
       status.textContent = 'Lütfen bir görüntü dosyası seç.';
       return;
     }
