@@ -189,8 +189,8 @@ button:focus-visible,.drop:focus-within{outline:3px solid var(--accent);outline-
     if(!cx){ found = false; return; }
     cx.drawImage(prev, 0, 0, w, h);
     var D = cx.getImageData(0, 0, w, h).data;
-    var xe = Math.floor(w * 0.93), xs = Math.floor(w * 0.04);
-    var y0 = Math.floor(h * 0.10), y1 = Math.floor(h * 0.93);
+   var xs = Math.floor(w * 0.07), xe = Math.floor(w * 0.88);
+    var y0 = Math.floor(h * 0.16), y1 = Math.floor(h * 0.85);
     var n = 0, X, Y;
 
     function hit(idx){
