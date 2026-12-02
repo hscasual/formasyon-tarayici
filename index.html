@@ -151,7 +151,6 @@ button:focus-visible,.drop:focus-within{outline:3px solid var(--accent);outline-
     lastResult = null;
     while(ov.firstChild) ov.removeChild(ov.firstChild);
 
-    // Önce doğrudan dosyayı göster, küçültme tamamlanınca güncelleyelim
     blob = f;
     setPreviewSrc(f);
 
@@ -160,9 +159,7 @@ button:focus-visible,.drop:focus-within{outline:3px solid var(--accent);outline-
         blob = b;
         setPreviewSrc(b);
       }
-    }).catch(function(){
-      // Ham dosya zaten önizlemede açık
-    });
+    }).catch(function(){});
   }
 
   function extractPastedImage(ev){
@@ -217,7 +214,7 @@ button:focus-visible,.drop:focus-within{outline:3px solid var(--accent);outline-
     }
   });
 
-  var tp = [], bt = [], found = false;
+  var tp = [], bt = [], found = false, lastX = -1;
 
   function scan(w, h){
     var c = document.createElement('canvas');
@@ -229,6 +226,7 @@ button:focus-visible,.drop:focus-within{outline:3px solid var(--accent);outline-
     var xs = Math.floor(w * 0.07), xe = Math.floor(w * 0.88);
     var y0 = Math.floor(h * 0.16), y1 = Math.floor(h * 0.85);
     var n = 0, X, Y;
+    lastX = -1;
 
     function hit(idx){
       var r = D[idx], g = D[idx + 1], b = D[idx + 2];
@@ -265,6 +263,7 @@ button:focus-visible,.drop:focus-within{outline:3px solid var(--accent);outline-
       if(bs >= 0 && be - bs >= 1 && (be - bs) < (y1 - y0) * 0.65){
         tp[X] = bs;
         bt[X] = be;
+        lastX = X;
         n++;
       }
     }
@@ -272,7 +271,7 @@ button:focus-visible,.drop:focus-within{outline:3px solid var(--accent);outline-
   }
 
   function collectSwings(w){
-    var win = Math.max(9, Math.floor(w / 32));
+    var win = Math.max(10, Math.floor(w / 30));
     var rawHighs = [], rawLows = [];
 
     for(var x = 0; x < w; x++){
@@ -289,7 +288,7 @@ button:focus-visible,.drop:focus-within{outline:3px solid var(--accent);outline-
 
     function thin(pts){
       var outPts = [];
-      var minGap = Math.max(14, Math.floor(w / 16));
+      var minGap = Math.max(16, Math.floor(w / 15));
       for(var i = 0; i < pts.length; i++){
         if(!outPts.length || pts[i].x - outPts[outPts.length - 1].x >= minGap){
           outPts.push(pts[i]);
@@ -301,13 +300,20 @@ button:focus-visible,.drop:focus-within{outline:3px solid var(--accent);outline-
       return outPts;
     }
 
-    return { highs: thin(rawHighs), lows: thin(rawLows) };
+    var highs = thin(rawHighs);
+    var lows = thin(rawLows);
+
+    // Son bolgedeki hareketi kacirmamak icin cok fazla nokta varsa son 6 noktayi onceliklendir
+    if(highs.length > 6) highs = highs.slice(highs.length - 6);
+    if(lows.length > 6) lows = lows.slice(lows.length - 6);
+
+    return { highs: highs, lows: lows };
   }
 
-  function fitLine(pts, mode){
-    if(!pts || pts.length < 3) return null;
+  function fitLine(pts, mode, endCapX){
+    if(!pts || pts.length < 2) return null;
     var spanX = pts[pts.length - 1].x - pts[0].x;
-    if(spanX < 40) return null;
+    if(spanX < 35) return null;
 
     var n = pts.length, sx = 0, sy = 0, sxx = 0, sxy = 0;
     for(var i = 0; i < n; i++){
@@ -319,16 +325,17 @@ button:focus-visible,.drop:focus-within{outline:3px solid var(--accent);outline-
     var m = (n * sxy - sx * sy) / denom;
     var b = (sy - m * sx) / n;
 
+    // Aykiri tek ignelerin cizgiyi mumlardan asiri koparmasini onlemek icin dengeli yaslama
     var offset = 0;
     for(var j = 0; j < n; j++){
       var diff = pts[j].y - (m * pts[j].x + b);
       if(mode === 'top' && diff < offset) offset = diff;
       if(mode === 'bot' && diff > offset) offset = diff;
     }
-    b += offset * 0.85;
+    b += offset * 0.5;
 
     var x0 = pts[0].x;
-    var x1 = pts[n - 1].x;
+    var x1 = typeof endCapX === 'number' && endCapX > pts[n - 1].x ? endCapX : pts[n - 1].x;
     return {
       m: m,
       b: b,
@@ -342,8 +349,9 @@ button:focus-visible,.drop:focus-within{outline:3px solid var(--accent);outline-
   function detectPatterns(){
     var w = Math.max(tp.length, bt.length);
     var sw = collectSwings(w);
-    var topLn = fitLine(sw.highs, 'top');
-    var botLn = fitLine(sw.lows, 'bot');
+    var targetEnd = lastX > 0 ? lastX : w - 1;
+    var topLn = fitLine(sw.highs, 'top', targetEnd);
+    var botLn = fitLine(sw.lows, 'bot', targetEnd);
     var cards = [], lines = [];
 
     if(topLn){
