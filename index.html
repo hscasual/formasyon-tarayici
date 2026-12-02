@@ -222,16 +222,180 @@ button:focus-visible,.drop:focus-within{outline:3px solid var(--accent);outline-
     found = n > w * 0.08;
   }
 
+function drawOverlay(w, h, lines){
+    while(ov.firstChild) ov.removeChild(ov.firstChild);
+    ov.setAttribute('viewBox', '0 0 ' + w + ' ' + h);
+    if(!tl.checked) return;
+
+    var ns = 'http://www.w3.org/2000/svg';
+    lines.forEach(function(ln){
+      var el = document.createElementNS(ns, 'line');
+      el.setAttribute('x1', ln.x1);
+      el.setAttribute('y1', ln.y1);
+      el.setAttribute('x2', ln.x2);
+      el.setAttribute('y2', ln.y2);
+      el.setAttribute('stroke', ln.color || '#3FC9A6');
+      el.setAttribute('stroke-width', ln.width || 2.5);
+      if(ln.dash) el.setAttribute('stroke-dasharray', ln.dash);
+      el.setAttribute('stroke-linecap', 'round');
+      ov.appendChild(el);
+    });
+  }
+
+  function linearReg(pts){
+    var n = pts.length;
+    if(n < 2) return null;
+    var sx = 0, sy = 0, sxx = 0, sxy = 0;
+    for(var i = 0; i < n; i++){
+      sx += pts[i].x; sy += pts[i].y;
+      sxx += pts[i].x * pts[i].x; sxy += pts[i].x * pts[i].y;
+    }
+    var denom = n * sxx - sx * sx;
+    if(Math.abs(denom) < 1e-6) return null;
+    var m = (n * sxy - sx * sy) / denom;
+    var b = (sy - m * sx) / n;
+    return { m: m, b: b, x0: pts[0].x, x1: pts[n - 1].x };
+  }
+
+  function collectExtremes(w){
+    var highs = [], lows = [];
+    var step = Math.max(4, Math.floor(w / 70));
+    for(var x = 0; x < w; x += step){
+      var hi = Infinity, lo = -Infinity, hx = -1, lx = -1;
+      for(var i = x; i < Math.min(w, x + step); i++){
+        if(tp[i] >= 0 && tp[i] < hi){ hi = tp[i]; hx = i; }
+        if(bt[i] >= 0 && bt[i] > lo){ lo = bt[i]; lx = i; }
+      }
+      if(hx >= 0) highs.push({ x: hx, y: hi });
+      if(lx >= 0) lows.push({ x: lx, y: lo });
+    }
+    return { highs: highs, lows: lows };
+  }
+
+  function detectPatterns(w, h){
+    var ext = collectExtremes(w);
+    var rTop = linearReg(ext.highs);
+    var rBot = linearReg(ext.lows);
+    var cards = [], lines = [];
+
+    if(rTop && rBot){
+      var yTop0 = rTop.m * rTop.x0 + rTop.b, yTop1 = rTop.m * rTop.x1 + rTop.b;
+      var yBot0 = rBot.m * rBot.x0 + rBot.b, yBot1 = rBot.m * rBot.x1 + rBot.b;
+
+      lines.push({ x1: rTop.x0, y1: yTop0, x2: rTop.x1, y2: yTop1, color: '#F08A5D', width: 2.5 });
+      lines.push({ x1: rBot.x0, y1: yBot0, x2: rBot.x1, y2: yBot1, color: '#3FC9A6', width: 2.5 });
+
+      var slopeTop = rTop.m * w;
+      var slopeBot = rBot.m * w;
+      var gap0 = Math.abs(yBot0 - yTop0);
+      var gap1 = Math.abs(yBot1 - yTop1);
+
+      if(slopeTop < -18 && slopeBot < -18){
+        var conf = Math.min(88, Math.max(58, Math.round(62 + Math.min(22, Math.abs(slopeTop + slopeBot) * 0.35))));
+        cards.push({
+          dir: 'down', badge: 'Düşüş Trendi', conf: conf,
+          desc: 'Üst ve alt tepe/dip çizgileri aşağı eğimli. Satış baskısı ve alçalan tepeler öne çıkıyor.'
+        });
+      } else if(slopeTop > 18 && slopeBot > 18){
+        var confUp = Math.min(88, Math.max(58, Math.round(62 + Math.min(22, Math.abs(slopeTop + slopeBot) * 0.35))));
+        cards.push({
+          dir: 'up', badge: 'Yükseliş Trendi', conf: confUp,
+          desc: 'Alt ve üst çizgiler yukarı yönlü ileriyor. Alıcılar yükselen diplerle trendi koruyor.'
+        });
+      }
+
+      if(gap1 < gap0 * 0.68 && Math.abs(slopeTop) > 12){
+        var confTri = Math.min(86, Math.max(56, Math.round(60 + (1 - gap1 / Math.max(1, gap0)) * 35)));
+        cards.push({
+          dir: slopeBot > 12 ? 'up' : 'flat', badge: 'Simetrik / Daralan Üçgen', conf: confTri,
+          desc: 'Fiyat aralığı sağa doğru sıkışıyor. Kırılım yönünde hacim ve mum kapanışı teyidi önemli.'
+        });
+      } else if(Math.abs(slopeTop - slopeBot) < 22 && gap1 >= gap0 * 0.72){
+        cards.push({
+          dir: 'flat', badge: 'Yatay Kanal / Bant', conf: 64,
+          desc: 'Fiyat belirli üst ve alt bantlar arasında yatay dengeleniyor. Destek ve direnç sınırları izlenmeli.'
+        });
+      }
+    }
+
+    if(!cards.length){
+      cards.push({
+        dir: 'flat', badge: 'Temel Yapı Tarandı', conf: 52,
+        desc: 'Mum/çizgi yoğunluğu algılandı ancak net üçgen veya güçlü trend eğimi belirginleşmedi. Zaman dilimini kontrol edebilirsin.'
+      });
+    }
+
+    return { cards: cards, lines: lines };
+  }
+
+  function renderResults(res){
+    out.textContent = '';
+    var box = document.createElement('div');
+    box.className = 'summary-box';
+    var sum = document.createElement('p');
+    sum.id = 'summary';
+    sum.textContent = res.cards.length + ' olası formasyon/yapı tespit edildi.';
+    box.appendChild(sum);
+    out.appendChild(box);
+
+    res.cards.forEach(function(c){
+      var card = document.createElement('div');
+      card.className = 'card ' + c.dir;
+
+      var top = document.createElement('div');
+      top.className = 'top';
+      var name = document.createElement('span');
+      name.className = 'name';
+      name.textContent = c.badge;
+      var tag = document.createElement('span');
+      tag.className = 'tag';
+      tag.textContent = 'Güven %' + c.conf;
+      top.appendChild(name);
+      top.appendChild(tag);
+
+      var bar = document.createElement('div');
+      bar.className = 'bar';
+      var fill = document.createElement('i');
+      fill.style.width = c.conf + '%';
+      bar.appendChild(fill);
+
+      var p = document.createElement('p');
+      p.textContent = c.desc;
+
+      card.appendChild(top);
+      card.appendChild(bar);
+      card.appendChild(p);
+      out.appendChild(card);
+    });
+  }
+
   function analyze(){
     if(!prev.naturalWidth || !prev.naturalHeight){
       status.textContent = 'Önce bir grafik görseli yükle.';
       return;
     }
-    scan(Math.min(900, prev.naturalWidth), Math.min(600, prev.naturalHeight));
-    out.textContent = found
-      ? 'Grafikte çizgi/formasyon yapısı tespit edildi.'
-      : 'Belirgin bir formasyon çizgisi bulunamadı.';
+    var w = Math.min(900, prev.naturalWidth);
+    var h = Math.min(600, prev.naturalHeight);
+    scan(w, h);
+    if(!found){
+      while(ov.firstChild) ov.removeChild(ov.firstChild);
+      out.textContent = 'Grafikte yeterli fiyat/çizgi verisi okunamadı.';
+      return;
+    }
+    var res = detectPatterns(w, h);
+    drawOverlay(w, h, res.lines);
+    renderResults(res);
+    status.textContent = 'Analiz ve çizim tamamlandı.';
   }
+
+  tl.addEventListener('change', function(){
+    if(prev.naturalWidth && found){
+      var w = Math.min(900, prev.naturalWidth);
+      var h = Math.min(600, prev.naturalHeight);
+      var res = detectPatterns(w, h);
+      drawOverlay(w, h, res.lines);
+    }
+  });
 
   go.addEventListener('click', analyze);
 })();
