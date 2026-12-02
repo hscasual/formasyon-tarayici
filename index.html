@@ -20,9 +20,7 @@ h1{font-size:clamp(2rem,8vw,3rem);line-height:1.05;font-weight:800;letter-spacin
 .drop.over{border-color:var(--accent)}
 .drop strong{display:block;font-size:1.05rem;margin-bottom:4px}
 .drop span{display:block;color:var(--muted);font-size:.92rem;margin-bottom:14px}
-#pick{background:var(--surface);color:var(--ink);border:1px solid var(--line);padding:10px 18px;font-size:.95rem}
-#pick:hover{border-color:var(--accent)}
-#file{position:fixed;left:-9999px;width:1px;height:1px;opacity:0}
+#file{display:block;margin:0 auto;max-width:100%;color:var(--ink);font:inherit;font-size:.92rem}
 .stage{position:relative;margin-top:14px;line-height:0}
 #preview{display:none;width:100%;height:auto;border-radius:10px;border:1px solid var(--line);background:var(--surface)}
 #ov{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
@@ -54,7 +52,6 @@ button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
   <div class="drop" id="drop">
     <strong>Ekran görüntüsü yükle</strong>
     <span>dosya seç, buraya sürükle ya da Ctrl+V ile yapıştır</span>
-    <button type="button" id="pick">Dosya seç</button>
     <input type="file" id="file" accept="image/*">
   </div>
   <div class="stage"><img id="preview" alt="Yüklenen grafik önizlemesi"><svg id="ov" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"></svg></div>
@@ -66,7 +63,7 @@ button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 </main>
 <script>
 (function(){
-  var fileEl=document.getElementById('file'),pick=document.getElementById('pick'),drop=document.getElementById('drop'),
+  var fileEl=document.getElementById('file'),drop=document.getElementById('drop'),
       prev=document.getElementById('preview'),go=document.getElementById('go'),status=document.getElementById('status'),
       out=document.getElementById('out'),ov=document.getElementById('ov'),tl=document.getElementById('tl');
   var lastResult=null,lastW=0,lastH=0,loadSeq=0;
@@ -114,18 +111,14 @@ button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
     }
   }
 
-  pick.addEventListener('click',function(){
-    if(!fileEl) return;
-    try{ fileEl.value=''; }catch(e){}
-    setSt('Dosya penceresi açılıyor…');
-    fileEl.click();
-  });
-
   function onFileSelected(){
     if(!fileEl||!fileEl.files||!fileEl.files.length) return;
     applyImage(fileEl.files[0],'dosya');
   }
-  fileEl.addEventListener('change',onFileSelected);
+  if(fileEl){
+    fileEl.addEventListener('change',onFileSelected);
+    fileEl.addEventListener('input',onFileSelected);
+  }
 
   ['dragenter','dragover'].forEach(function(evName){
     drop.addEventListener(evName,function(ev){
@@ -142,134 +135,4 @@ button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
   });
   drop.addEventListener('drop',function(ev){
     var f=ev.dataTransfer&&ev.dataTransfer.files&&ev.dataTransfer.files[0];
-    if(f) applyImage(f,'sürükle-bırak');
-  });
-  window.addEventListener('paste',function(ev){
-    var cd=ev.clipboardData||window.clipboardData; if(!cd) return;
-    var f=null;
-    if(cd.files&&cd.files.length) f=cd.files[0];
-    else if(cd.items){
-      for(var i=0;i<cd.items.length;i++){
-        if(cd.items[i]&&cd.items[i].kind==='file'){ f=cd.items[i].getAsFile(); break; }
-      }
-    }
-    if(f){ ev.preventDefault(); applyImage(f,'yapıştır'); }
-  });
-
-  var tp=[],bt=[],found=false,firstX=-1,lastX=-1,scanY0=0,scanY1=0;
-
-  function autoCropBounds(D,w,h,hit){
-    var xs=Math.floor(w*.06),xe=Math.floor(w*.90),y0=Math.floor(h*.12),y1=Math.floor(h*.88);
-    var colCounts=new Array(w).fill(0),rowCounts=new Array(h).fill(0),x,y;
-    for(y=y0;y<y1;y++){
-      for(x=xs;x<xe;x++){
-        if(hit((y*w+x)*4)){
-          colCounts[x]++;
-          rowCounts[y]++;
-        }
-      }
-    }
-    var activeX=[];
-    for(x=xs;x<xe;x++) if(colCounts[x]>=2) activeX.push(x);
-    var activeY=[];
-    for(y=y0;y<y1;y++) if(rowCounts[y]>=3) activeY.push(y);
-    if(activeX.length>=12&&activeY.length>=12){
-      var p10x=activeX[Math.floor(activeX.length*.05)];
-      var p90x=activeX[Math.floor(activeX.length*.95)];
-      var p05y=activeY[Math.floor(activeY.length*.04)];
-      var p95y=activeY[Math.floor(activeY.length*.94)];
-      if(p90x-p10x>w*.25&&p95y-p05y>h*.18){
-        return {xs:p10x,xe:p90x,y0:p05y,y1:p95y};
-      }
-    }
-    return {xs:xs,xe:xe,y0:y0,y1:y1};
-  }
-
-  function scan(w,h){
-    var c=document.createElement('canvas');c.width=w;c.height=h;
-    var cx=c.getContext('2d',{willReadFrequently:true});
-    if(!cx){found=false;return;}
-    cx.drawImage(prev,0,0,w,h);
-    var D=cx.getImageData(0,0,w,h).data;
-    var lum=0,cnt=0;
-    for(var q=0;q<D.length;q+=4*37){lum+=(D[q]+D[q+1]+D[q+2])/3;cnt++;}
-    var dark=(lum/cnt)<120;
-    function hit(idx){
-      var r=D[idx],g=D[idx+1],b=D[idx+2];
-      var gc=(g-r>20&&g>50&&Math.abs(g-b)<38),rc=(r-g>25&&r-b>20&&r>65&&Math.abs(g-b)<52);
-      var lb=dark&&((r+g+b)/3>165&&Math.max(r,g,b)-Math.min(r,g,b)<44);
-      return gc||rc||lb;
-    }
-    var bnd=autoCropBounds(D,w,h,hit);
-    var xs=bnd.xs,xe=bnd.xe,y0=bnd.y0,y1=bnd.y1,n=0,X,Y;
-    scanY0=y0;scanY1=y1;firstX=-1;lastX=-1;
-
-    var rows=new Array(h).fill(0);
-    for(Y=y0;Y<y1;Y++)for(X=xs;X<xe;X++)if(hit((Y*w+X)*4))rows[Y]++;
-    tp=new Array(w).fill(-1);bt=new Array(w).fill(-1);
-    for(X=xs;X<xe;X++){
-      var colHits=0;
-      for(Y=y0;Y<y1;Y++)if(hit((Y*w+X)*4))colHits++;
-      if(colHits>(y1-y0)*.45)continue;
-      var rs=-1,re=-1,bs=-1,be=-1,last=-9;
-      for(Y=y0;Y<y1;Y++){
-        if(rows[Y]>(xe-xs)*.58||!hit((Y*w+X)*4))continue;
-        if(rs<0||Y-last>3)rs=Y;
-        last=Y;re=Y;
-        if(bs<0||(re-rs)>(be-bs)){bs=rs;be=re;}
-      }
-      if(bs>=0&&be-bs>=1&&(be-bs)<(y1-y0)*.68){
-        tp[X]=bs;bt[X]=be;
-        if(firstX<0)firstX=X;
-        lastX=X;n++;
-      }
-    }
-    found=n>(xe-xs)*.07;
-  }
-
-  function collectSwings(w){
-    var win=Math.max(9,Math.floor(w/34)),rawHighs=[],rawLows=[];
-    for(var x=0;x<w;x++){
-      if(tp[x]<0&&bt[x]<0)continue;
-      var isHi=tp[x]>=0,isLo=bt[x]>=0;
-      for(var k=Math.max(0,x-win);k<=Math.min(w-1,x+win);k++){
-        if(k===x)continue;
-        if(isHi&&tp[k]>=0&&tp[k]<tp[x])isHi=false;
-        if(isLo&&bt[k]>=0&&bt[k]>bt[x])isLo=false;
-      }
-      if(isHi)rawHighs.push({x:x,y:tp[x]});
-      if(isLo)rawLows.push({x:x,y:bt[x]});
-    }
-    function thin(pts){
-      var o=[],minGap=Math.max(14,Math.floor(w/18));
-      for(var i=0;i<pts.length;i++){
-        if(!o.length||pts[i].x-o[o.length-1].x>=minGap)o.push(pts[i]);
-        else{var p=o[o.length-1];if(Math.abs(pts[i].y-p.y)>6)o[o.length-1]=pts[i];}
-      }
-      return o;
-    }
-    var highs=thin(rawHighs),lows=thin(rawLows);
-    if(highs.length>7)highs=highs.slice(highs.length-7);
-    if(lows.length>7)lows=lows.slice(lows.length-7);
-    return {highs:highs,lows:lows};
-  }
-
-  function fitPeakLine(pts,mode,endCapX,bandH){
-    if(!pts||pts.length<2)return null;
-    var best=null,tol=Math.max(5,bandH*.045);
-    for(var i=0;i<pts.length;i++){
-      for(var j=i+1;j<pts.length;j++){
-        var dx=pts[j].x-pts[i].x;
-        if(dx<28)continue;
-        var m=(pts[j].y-pts[i].y)/dx;
-        var b=pts[i].y-m*pts[i].x;
-        var hits=0,errSum=0,viol=0;
-        for(var k=0;k<pts.length;k++){
-          var pred=m*pts[k].x+b;
-          var diff=pts[k].y-pred;
-          var ad=Math.abs(diff);
-          if(ad<=tol){hits++;errSum+=ad;}
-          if(mode==='top'&&diff<-tol*1.8)viol++;
-          if(mode==='bot'&&diff>tol*1.8)viol++;
-        }
-        var
+    if(f) applyImage(f,'sürükle-b
