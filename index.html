@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Formasyon Tarayıcı</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='3' fill='%230B7A63'/></svg>">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;600;800&display=swap">
 <style>
 :root{--bg:#EEF1EE;--surface:#FAFBFA;--ink:#14201D;--muted:#5C6B66;--line:#CBD4CF;--accent:#0B7A63;--accent-ink:#fff;--up:#0B7A63;--down:#B4421A;--flat:#6B6F2A;--grid:rgba(20,32,29,.06)}
@@ -49,7 +50,7 @@ button:focus-visible,.drop:focus-within{outline:3px solid var(--accent);outline-
 <main>
   <h1>Grafiği at, formasyonu gör.</h1>
   <p class="lead">Günlük grafiğin ekran görüntüsünü yükle. Grafikte görünen formasyonları uyum oranıyla listeleyelim. Analiz bu sayfada yapılır, yapay zekâ gerekmez.</p>
-  <label class="drop" id="drop">
+  <label class="drop" id="drop" for="file">
     <input type="file" id="file" accept="image/*">
     <strong>Ekran görüntüsü seç</strong>
     <span>ya da buraya sürükle, ya da yapıştır</span>
@@ -127,6 +128,12 @@ button:focus-visible,.drop:focus-within{outline:3px solid var(--accent);outline-
     return null;
   }
 
+  drop.addEventListener('click',function(ev){
+    if(ev.target!==fileEl&&fileEl&&typeof fileEl.click==='function'){
+      ev.preventDefault();
+      fileEl.click();
+    }
+  });
   fileEl.addEventListener('change',function(){
     if(fileEl.files&&fileEl.files[0]){
       setImage(fileEl.files[0],'dosya seçimi');
@@ -203,74 +210,4 @@ button:focus-visible,.drop:focus-within{outline:3px solid var(--accent);outline-
         if(isHi&&tp[k]>=0&&tp[k]<tp[x])isHi=false;
         if(isLo&&bt[k]>=0&&bt[k]>bt[x])isLo=false;
       }
-      if(isHi)rawHighs.push({x:x,y:tp[x]});
-      if(isLo)rawLows.push({x:x,y:bt[x]});
-    }
-    function thin(pts){
-      var o=[],minGap=Math.max(16,Math.floor(w/15));
-      for(var i=0;i<pts.length;i++){
-        if(!o.length||pts[i].x-o[o.length-1].x>=minGap)o.push(pts[i]);
-        else{var p=o[o.length-1];if(Math.abs(pts[i].y-p.y)>7)o[o.length-1]=pts[i];}
-      }
-      return o;
-    }
-    var highs=thin(rawHighs),lows=thin(rawLows);
-    if(highs.length>6)highs=highs.slice(highs.length-6);
-    if(lows.length>6)lows=lows.slice(lows.length-6);
-    return {highs:highs,lows:lows};
-  }
-
-  function trim(pts){
-    if(pts.length<5)return pts;
-    var n=pts.length,sx=0,sy=0,sxx=0,sxy=0,i;
-    for(i=0;i<n;i++){sx+=pts[i].x;sy+=pts[i].y;sxx+=pts[i].x*pts[i].x;sxy+=pts[i].x*pts[i].y;}
-    var den=n*sxx-sx*sx;if(Math.abs(den)<1e-6)return pts;
-    var m=(n*sxy-sx*sy)/den,b=(sy-m*sx)/n;
-    var res=pts.map(function(q){return Math.abs(q.y-(m*q.x+b));});
-    var med=res.slice().sort(function(a,c){return a-c;})[Math.floor(n/2)],lim=Math.max(lastH*.06,2.2*med);
-    var k=pts.filter(function(q,j){return res[j]<=lim;});
-    return k.length>=3?k:pts;
-  }
-
-  function fitLine(pts,mode,endCapX){
-    if(!pts||pts.length<2)return null;
-    pts=trim(pts);
-    var spanX=pts[pts.length-1].x-pts[0].x;if(spanX<35)return null;
-    var n=pts.length,sx=0,sy=0,sxx=0,sxy=0,i;
-    for(i=0;i<n;i++){sx+=pts[i].x;sy+=pts[i].y;sxx+=pts[i].x*pts[i].x;sxy+=pts[i].x*pts[i].y;}
-    var den=n*sxx-sx*sx;if(Math.abs(den)<1e-6)return null;
-    var m=(n*sxy-sx*sy)/den,b=(sy-m*sx)/n,off=0;
-    for(var j=0;j<n;j++){
-      var d=pts[j].y-(m*pts[j].x+b);
-      if(mode==='top'&&d<off)off=d;
-      if(mode==='bot'&&d>off)off=d;
-    }
-    b+=off*.5;
-    var x0=pts[0].x,x1=(typeof endCapX==='number'&&endCapX>pts[n-1].x)?endCapX:pts[n-1].x;
-    return {m:m,b:b,x0:x0,x1:x1,y0:m*x0+b,y1:m*x1+b};
-  }
-
-  function detectPatterns(){
-    var w=Math.max(tp.length,bt.length),sw=collectSwings(w),end=lastX>0?lastX:w-1;
-    var topLn=fitLine(sw.highs,'top',end),botLn=fitLine(sw.lows,'bot',end),cards=[],lines=[];
-    if(topLn)lines.push({x1:topLn.x0,y1:topLn.y0,x2:topLn.x1,y2:topLn.y1,color:'#F08A5D',width:2.5});
-    if(botLn)lines.push({x1:botLn.x0,y1:botLn.y0,x2:botLn.x1,y2:botLn.y1,color:'#3FC9A6',width:2.5});
-    if(topLn&&botLn){
-      var span=Math.max(40,Math.max(topLn.x1,botLn.x1)-Math.min(topLn.x0,botLn.x0));
-      var nT=((topLn.y1-topLn.y0)/span)*100,nB=((botLn.y1-botLn.y0)/span)*100;
-      var upTop=nT<-3.5,downTop=nT>3.5,upBot=nB<-3.5,downBot=nB>3.5;
-      var gap0=Math.max(8,Math.abs(botLn.y0-topLn.y0)),gap1=Math.max(4,Math.abs(botLn.y1-topLn.y1));
-      var converging=gap1<gap0*.82,parallel=Math.abs(nT-nB)<7.5&&!converging;
-      var xS=Math.min(topLn.x0,botLn.x0),xE=Math.max(topLn.x1,botLn.x1);
-      var mid0=(topLn.m*xS+topLn.b+botLn.m*xS+botLn.b)/2,mid1=(topLn.m*xE+topLn.b+botLn.m*xE+botLn.b)/2;
-      lines.push({x1:xS,y1:mid0,x2:xE,y2:mid1,color:'#6C8EEF',width:1.6,dash:'6 5'});
-      if(upTop&&upBot&&parallel)cards.push({dir:'up',badge:'Yükselen kanal',conf:78,desc:'Üst ve alt sınır çizgileri yukarı yönde paralel ilerliyor. Fiyat bu bandın içinde hareket ediyor.'});
-      else if(downTop&&downBot&&parallel)cards.push({dir:'down',badge:'Düşen kanal',conf:78,desc:'Fiyat alt ve üst çizgiler arasında aşağı eğimli bir kanalda hareket ediyor.'});
-      if(converging){
-        var sq=Math.min(22,Math.round((1-gap1/gap0)*32));
-        if(downTop&&upBot)cards.push({dir:'flat',badge:'Simetrik / daralan üçgen',conf:Math.min(85,62+sq),desc:'Üst çizgi aşağı, alt çizgi yukarı eğimli; fiyat daralan bir aralığa sıkışıyor. Yön, kırılımın hangi tarafa olacağına bağlı.'});
-        else if(!upTop&&!downTop&&upBot)cards.push({dir:'up',badge:'Yükselen üçgen',conf:Math.min(84,60+sq),desc:'Direnç bandı yataya yakın, dipler yukarı taşınıyor. Klasik yorumda yukarı yönlü eğilim olarak okunur.'});
-        else if(downTop&&!downBot)cards.push({dir:'down',badge:'Alçalan üçgen',conf:Math.min(84,60+sq),desc:'Tepeler aşağı çekilirken alt destek bandı yatay kalıyor. Klasik yorumda aşağı yönlü eğilim olarak okunur.'});
-        else if(upTop&&upBot)cards.push({dir:'up',badge:'Daralan yükselen kama / kanal',conf:Math.min(82,60+sq),desc:'Fiyat yukarı eğimli bir bant içinde sağa doğru daralıyor.'});
-        else if(downTop&&downBot)cards.push({dir:'down',badge:'Daralan düşen kama / kanal',conf:Math.min(82,60+sq),desc:'Fiyat aşağı eğimli bir bant içinde sağa doğru sıkışıyor.'});
-      }else if(parallel&&!
+      if(isHi)rawHighs.push({x:x,y:tp
