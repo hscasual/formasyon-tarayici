@@ -51,14 +51,14 @@ button:focus-visible,.drop:focus-within{outline:3px solid var(--accent);outline-
   <h1>Grafiği at, formasyonu gör.</h1>
   <p class="lead">Günlük grafiğin ekran görüntüsünü yükle. Grafikte görünen formasyonları uyum oranıyla listeleyelim. Analiz bu sayfada yapılır, yapay zekâ gerekmez.</p>
   <label class="drop" id="drop" for="file">
-    <input type="file" id="file" accept="image/*">
+    <input type="file" id="file" accept=".png,.jpg,.jpeg,.webp,image/*">
     <strong>Ekran görüntüsü seç</strong>
     <span>ya da buraya sürükle, ya da yapıştır</span>
   </label>
   <div class="stage"><img id="preview" alt="Yüklenen grafik önizlemesi"><svg id="ov" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"></svg></div>
   <label class="tog"><input type="checkbox" id="tl" checked> Trend çizgisini göster</label>
   <button id="go" disabled>Formasyonları bul</button>
-  <p id="status" role="status"></p>
+  <p id="status" role="status">Henüz görsel seçilmedi.</p>
   <div id="out"></div>
   <p class="note">Bu araç kurallara dayalı formasyon tespiti yapar, yatırım tavsiyesi vermez. “Uyum”, kuralların ne kadar tam sağlandığını gösterir, bir gerçekleşme olasılığı değildir. Kararlarını kendi araştırmana göre ver.</p>
 </main>
@@ -68,146 +68,61 @@ button:focus-visible,.drop:focus-within{outline:3px solid var(--accent);outline-
       go=document.getElementById('go'),status=document.getElementById('status'),out=document.getElementById('out'),
       ov=document.getElementById('ov'),tl=document.getElementById('tl');
   var lastResult=null,lastW=0,lastH=0,loadSeq=0;
-  window.addEventListener('error',function(e){status.textContent='Hata: '+(e.message||'bilinmeyen hata');});
+
+  window.addEventListener('error',function(e){
+    status.textContent='Hata: '+(e.message||'bilinmeyen hata');
+  });
+
+  function handleFileInput(){
+    if(!fileEl || !fileEl.files || !fileEl.files.length) return;
+    var f = fileEl.files[0];
+    setImage(f, 'dosya seçimi');
+    try { fileEl.value = ''; } catch(e){}
+  }
 
   function setImage(f, sourceKind){
-    if(!f){status.textContent='Lütfen bir görüntü dosyası seç.';return;}
-    var seq=++loadSeq;
-    var label=(sourceKind||'dosya')+': '+(f.name||'görsel');
-    go.disabled=true;
-    out.textContent='';
-    lastResult=null;
-    ov.textContent='';
-    status.textContent='Görsel okunuyor ('+label+')…';
+    if(!f){
+      status.textContent='Dosya alınamadı.';
+      return;
+    }
+    var seq = ++loadSeq;
+    var label = (sourceKind||'dosya') + ': ' + (f.name||'görsel');
+    go.disabled = true;
+    out.textContent = '';
+    lastResult = null;
+    ov.textContent = '';
+    status.textContent = 'Seçilen dosya okunuyor (' + label + ')…';
 
-    var reader=new FileReader();
-    reader.onload=function(){
-      if(seq!==loadSeq||!reader.result)return;
-      prev.onload=function(){
-        if(seq!==loadSeq)return;
-        go.disabled=false;
-        status.textContent='Görsel hazır ('+prev.naturalWidth+'×'+prev.naturalHeight+'). "Formasyonları bul" butonuna bas.';
+    var reader = new FileReader();
+    reader.onload = function(){
+      if(seq !== loadSeq || !reader.result) return;
+      prev.onload = function(){
+        if(seq !== loadSeq) return;
+        go.disabled = false;
+        status.textContent = 'Görsel hazır (' + prev.naturalWidth + '×' + prev.naturalHeight + '). "Formasyonları bul" butonuna bas.';
       };
-      prev.onerror=function(){
-        if(seq!==loadSeq)return;
-        go.disabled=true;
-        prev.style.display='none';
-        status.textContent='Görsel önizlemesi açılamadı. PNG ya da JPG olarak tekrar dene.';
+      prev.onerror = function(){
+        if(seq !== loadSeq) return;
+        go.disabled = true;
+        prev.style.display = 'none';
+        status.textContent = 'Görsel önizlemesi açılamadı. Farklı bir PNG/JPG görsel dene.';
       };
-      prev.src=reader.result;
-      prev.style.display='block';
+      prev.src = reader.result;
+      prev.style.display = 'block';
     };
-    reader.onerror=function(){
-      if(seq!==loadSeq)return;
-      status.textContent='Dosya okunamadı, tekrar dene.';
+    reader.onerror = function(){
+      if(seq !== loadSeq) return;
+      status.textContent = 'Dosya okunamadı (' + label + ').';
     };
     try{
       reader.readAsDataURL(f);
     }catch(e){
-      status.textContent='Dosya okunamadı: '+(e&&e.message?e.message:'erişim hatası');
+      status.textContent = 'Dosya okuma hatası: ' + (e && e.message ? e.message : 'erişim engeli');
     }
   }
 
   function extractPastedImage(ev){
-    var cd=ev.clipboardData||window.clipboardData;if(!cd)return null;
-    if(cd.files&&cd.files.length){
-      for(var j=0;j<cd.files.length;j++){
-        var f0=cd.files[j];
-        if(f0&&(!f0.type||/^image\//.test(f0.type)||f0.size>0))return f0;
-      }
-    }
-    if(cd.items){
-      for(var i=0;i<cd.items.length;i++){
-        var it=cd.items[i];
-        if(it&&it.kind==='file'){
-          var fl=it.getAsFile();
-          if(fl)return fl;
-        }
-      }
-    }
-    return null;
-  }
-
-  drop.addEventListener('click',function(ev){
-    if(ev.target!==fileEl&&fileEl&&typeof fileEl.click==='function'){
-      ev.preventDefault();
-      fileEl.click();
-    }
-  });
-  fileEl.addEventListener('change',function(){
-    if(fileEl.files&&fileEl.files[0]){
-      setImage(fileEl.files[0],'dosya seçimi');
-      fileEl.value='';
-    }
-  });
-  ['dragenter','dragover'].forEach(function(e){
-    drop.addEventListener(e,function(ev){
-      ev.preventDefault();
-      if(ev.dataTransfer)ev.dataTransfer.dropEffect='copy';
-      drop.classList.add('over');
-    });
-  });
-  ['dragleave','drop'].forEach(function(e){
-    drop.addEventListener(e,function(ev){
-      ev.preventDefault();
-      drop.classList.remove('over');
-    });
-  });
-  drop.addEventListener('drop',function(ev){
-    var f=ev.dataTransfer&&ev.dataTransfer.files&&ev.dataTransfer.files[0];
-    if(f)setImage(f,'sürükle-bırak');
-  });
-  window.addEventListener('paste',function(ev){
-    var f=extractPastedImage(ev);
-    if(f){ev.preventDefault();setImage(f,'yapıştırma');}
-  });
-
-  var tp=[],bt=[],found=false,lastX=-1;
-
-  function scan(w,h){
-    var c=document.createElement('canvas');c.width=w;c.height=h;
-    var cx=c.getContext('2d',{willReadFrequently:true});
-    if(!cx){found=false;return;}
-    cx.drawImage(prev,0,0,w,h);
-    var D=cx.getImageData(0,0,w,h).data;
-    var xs=Math.floor(w*.07),xe=Math.floor(w*.88),y0=Math.floor(h*.16),y1=Math.floor(h*.85),n=0,X,Y;
-    lastX=-1;
-    var lum=0,cnt=0;
-    for(var q=0;q<D.length;q+=4*37){lum+=(D[q]+D[q+1]+D[q+2])/3;cnt++;}
-    var dark=(lum/cnt)<120;
-    function hit(idx){
-      var r=D[idx],g=D[idx+1],b=D[idx+2];
-      var gc=(g-r>22&&g>55&&Math.abs(g-b)<35),rc=(r-g>28&&r-b>22&&r>70&&Math.abs(g-b)<50);
-      var lb=dark&&((r+g+b)/3>168&&Math.max(r,g,b)-Math.min(r,g,b)<42);
-      return gc||rc||lb;
-    }
-    var rows=new Array(h).fill(0);
-    for(Y=y0;Y<y1;Y++)for(X=xs;X<xe;X++)if(hit((Y*w+X)*4))rows[Y]++;
-    tp=new Array(w).fill(-1);bt=new Array(w).fill(-1);
-    for(X=xs;X<xe;X++){
-      var colHits=0;
-      for(Y=y0;Y<y1;Y++)if(hit((Y*w+X)*4))colHits++;
-      if(colHits>(y1-y0)*.42)continue;
-      var rs=-1,re=-1,bs=-1,be=-1,last=-9;
-      for(Y=y0;Y<y1;Y++){
-        if(rows[Y]>(xe-xs)*.55||!hit((Y*w+X)*4))continue;
-        if(rs<0||Y-last>3)rs=Y;
-        last=Y;re=Y;
-        if(bs<0||(re-rs)>(be-bs)){bs=rs;be=re;}
-      }
-      if(bs>=0&&be-bs>=1&&(be-bs)<(y1-y0)*.65){tp[X]=bs;bt[X]=be;lastX=X;n++;}
-    }
-    found=n>(xe-xs)*.07;
-  }
-
-  function collectSwings(w){
-    var win=Math.max(10,Math.floor(w/30)),rawHighs=[],rawLows=[];
-    for(var x=0;x<w;x++){
-      if(tp[x]<0&&bt[x]<0)continue;
-      var isHi=tp[x]>=0,isLo=bt[x]>=0;
-      for(var k=Math.max(0,x-win);k<=Math.min(w-1,x+win);k++){
-        if(k===x)continue;
-        if(isHi&&tp[k]>=0&&tp[k]<tp[x])isHi=false;
-        if(isLo&&bt[k]>=0&&bt[k]>bt[x])isLo=false;
-      }
-      if(isHi)rawHighs.push({x:x,y:tp
+    var cd = ev.clipboardData || window.clipboardData;
+    if(!cd) return null;
+    if(cd.files && cd.files.length){
+      for(var j=0;j<cd.files.length;j
