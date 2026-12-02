@@ -219,4 +219,22 @@ button:focus-visible,.drop:focus-within{outline:3px solid var(--accent);outline-
       }
       if(bs >= 0 && be - bs >= 1){ tp[X] = bs; bt[X] = be; n++; }
     }
-    found = n > w * 0.0
+    found = n > w * 0.08;
+  }
+
+  function analyze(){
+    if(!prev.naturalWidth || !prev.naturalHeight){
+      status.textContent = 'Önce bir grafik görseli yükle.';
+      return;
+    }
+    scan(Math.min(900, prev.naturalWidth), Math.min(600, prev.naturalHeight));
+    out.textContent = found
+      ? 'Grafikte çizgi/formasyon yapısı tespit edildi.'
+      : 'Belirgin bir formasyon çizgisi bulunamadı.';
+  }
+
+  go.addEventListener('click', analyze);
+})();
+</script>
+</body>
+</html>
