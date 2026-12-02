@@ -53,7 +53,7 @@ button:focus-visible,.drop:focus-within{outline:3px solid var(--accent);outline-
 <body>
 <main>
   <h1>Grafiği at, formasyonu gör.</h1>
-  <p class="lead">Herhangi bir hisse grafiğinin ekran görüntüsünü yükle. Grafikte görünen formasyonları güven oranıyla listeleyelim.</p>
+  <p class="lead">Herhangi bir hisse grafiğinin ekran görüntüsünü yükle. Grafikte görünen geometrik yapıları ve çizgi uyumunu inceleyelim.</p>
 
   <label class="drop" id="drop" for="file">
     <input type="file" id="file" accept="image/*">
@@ -70,7 +70,7 @@ button:focus-visible,.drop:focus-within{outline:3px solid var(--accent);outline-
 
   <div id="out"></div>
 
-  <p class="note">Bu araç formasyon tespiti yapar, yatırım tavsiyesi vermez. Bir formasyonun görünmesi fiyatın o yöne gideceği anlamına gelmez. Kararlarını kendi araştırmana göre ver.</p>
+  <p class="note">Bu araç ekrandaki fiyat çizgilerine göre geometrik yapı analizi yapar, yatırım tavsiyesi vermez. Çizimler ve uyum değerleri yalnızca görsel analiz amaçlıdır.</p>
 </main>
 
 <script>
@@ -85,6 +85,16 @@ button:focus-visible,.drop:focus-within{outline:3px solid var(--accent);outline-
       tl = document.getElementById('tl');
 
   var blob = null, previewUrl = null, lastResult = null;
+
+  function getAnalysisDims(){
+    var natW = prev.naturalWidth || 1;
+    var natH = prev.naturalHeight || 1;
+    var s = Math.min(1, 900 / natW, 600 / natH);
+    return {
+      w: Math.max(1, Math.round(natW * s)),
+      h: Math.max(1, Math.round(natH * s))
+    };
+  }
 
   function setPreviewSrc(srcObj){
     if(previewUrl){
@@ -229,8 +239,61 @@ button:focus-visible,.drop:focus-within{outline:3px solid var(--accent);outline-
     lastX = -1;
     lastMidY = -1;
 
+    // Acik ve koyu temalarda zemin parazitini azaltmak icin renk kontrastina odaklan
     function hit(idx){
       var r = D[idx], g = D[idx + 1], b = D[idx + 2];
-      var greenCandle = (g - r > 22 && g > 55 && Math.abs(g - b) < 35);
-      var redCandle = (r - g > 28 && r - b > 22 && r > 70 && Math.abs(g - b) < 50);
-      var lineBright = ((r + g + b) / 3 > 168 && Math.max(r, g, b) - Math.min(r, g, b) < 42
+      var greenCandle = (g - r > 20 && g > 50 && Math.abs(g - b) < 42);
+      var redCandle = (r - g > 24 && r - b > 20 && r > 65 && Math.abs(g - b) < 55);
+      var blueLine = (b - r > 26 && b - g > 14 && b > 85);
+      var orangeLine = (r - b > 35 && g > 65 && b < 140);
+      var darkOnLight = (r < 75 && g < 75 && b < 75 && Math.max(r, g, b) - Math.min(r, g, b) < 35);
+      var lightOnDark = (r > 185 && g > 185 && b > 185 && Math.max(r, g, b) - Math.min(r, g, b) < 35);
+      return greenCandle || redCandle || blueLine || orangeLine || darkOnLight || lightOnDark;
+    }
+
+    var rows = new Array(h).fill(0);
+    for(Y = y0; Y < y1; Y++){
+      for(X = xs; X < xe; X++){
+        if(hit((Y * w + X) * 4)) rows[Y]++;
+      }
+    }
+
+    tp = new Array(w).fill(-1);
+    bt = new Array(w).fill(-1);
+    for(X = xs; X < xe; X++){
+      var colHits = 0;
+      for(Y = y0; Y < y1; Y++){
+        if(hit((Y * w + X) * 4)) colHits++;
+      }
+      // Yazi/menu/reklam gibi dikey yogun bloklari ele
+      if(colHits > (y1 - y0) * 0.36) continue;
+
+      var rs = -1, re = -1, bs = -1, be = -1, last = -9;
+      for(Y = y0; Y < y1; Y++){
+        if(rows[Y] > (xe - xs) * 0.45 || !hit((Y * w + X) * 4)) continue;
+        if(rs < 0 || Y - last > 3) rs = Y;
+        last = Y;
+        re = Y;
+        if(bs < 0 || (re - rs) > (be - bs)){ bs = rs; be = re; }
+      }
+      if(bs >= 0 && be - bs >= 1 && (be - bs) < (y1 - y0) * 0.62){
+        tp[X] = bs;
+        bt[X] = be;
+        lastX = X;
+        lastMidY = (bs + be) / 2;
+        n++;
+      }
+    }
+    found = n > (xe - xs) * 0.10;
+  }
+
+  function collectSwings(w){
+    var win = Math.max(10, Math.floor(w / 30));
+    var rawHighs = [], rawLows = [];
+
+    for(var x = 0; x < w; x++){
+      if(tp[x] < 0 && bt[x] < 0) continue;
+      var isHi = tp[x] >= 0, isLo = bt[x] >= 0;
+      for(var k = Math.max(0, x - win); k <= Math.min(w - 1, x + win); k++){
+        if(k === x) continue;
+        if(isHi && tp
