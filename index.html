@@ -75,8 +75,6 @@ button:focus-visible,.drop:focus-within{outline:3px solid var(--accent);outline-
 
 <script>
 (function(){
-  var API_ENDPOINT = '/api/analyze-chart';
-
   var fileEl = document.getElementById('file'),
       drop = document.getElementById('drop'),
       prev = document.getElementById('preview'),
@@ -86,7 +84,7 @@ button:focus-visible,.drop:focus-within{outline:3px solid var(--accent);outline-
       ov = document.getElementById('ov'),
       tl = document.getElementById('tl');
 
-  var blob = null, previewUrl = null, shown = [];
+  var blob = null, previewUrl = null, lastResult = null;
 
   function setPreviewSrc(newBlob){
     if(previewUrl){
@@ -96,21 +94,6 @@ button:focus-visible,.drop:focus-within{outline:3px solid var(--accent);outline-
     previewUrl = URL.createObjectURL(newBlob);
     prev.src = previewUrl;
     prev.style.display = 'block';
-  }
-
-  function setImage(f){
-   if(!f || (f.type && !/^image\//.test(f.type))){
-      status.textContent = 'Lütfen bir görüntü dosyası seç.';
-      return;
-    }
-    shrink(f).then(function(b){
-      blob = b;
-      setPreviewSrc(b);
-      go.disabled = false;
-      out.textContent = '';
-      ov.textContent = '';
-      status.textContent = '';
-    });
   }
 
   function shrink(f){
@@ -141,6 +124,26 @@ button:focus-visible,.drop:focus-within{outline:3px solid var(--accent);outline-
     });
   }
 
+  function setImage(f){
+    if(!f || (f.type && !/^image\//.test(f.type))){
+      status.textContent = 'Lütfen bir görüntü dosyası seç.';
+      return;
+    }
+    status.textContent = 'Görsel hazırlanıyor...';
+    out.textContent = '';
+    lastResult = null;
+    while(ov.firstChild) ov.removeChild(ov.firstChild);
+
+    shrink(f).then(function(b){
+      blob = b;
+      setPreviewSrc(b);
+      go.disabled = false;
+      status.textContent = 'Görsel hazır. "Formasyonları bul" butonuna bas.';
+    }).catch(function(){
+      status.textContent = 'Görsel yüklenemedi.';
+    });
+  }
+
   function extractPastedImage(ev){
     var cd = ev.clipboardData;
     if(!cd) return null;
@@ -149,7 +152,7 @@ button:focus-visible,.drop:focus-within{outline:3px solid var(--accent);outline-
     }
     if(cd.items){
       for(var i = 0; i < cd.items.length; i++){
-        var it = cd.items[i]
+        var it = cd.items[i];
         if(it.kind === 'file' && /^image\//.test(it.type || '')){
           var fl = it.getAsFile();
           if(fl) return fl;
@@ -180,7 +183,7 @@ button:focus-visible,.drop:focus-within{outline:3px solid var(--accent);outline-
     }
   });
 
-  var tp = [], bt = [], found = false, pv = [];
+  var tp = [], bt = [], found = false;
 
   function scan(w, h){
     var c = document.createElement('canvas');
@@ -189,14 +192,16 @@ button:focus-visible,.drop:focus-within{outline:3px solid var(--accent);outline-
     if(!cx){ found = false; return; }
     cx.drawImage(prev, 0, 0, w, h);
     var D = cx.getImageData(0, 0, w, h).data;
-   var xs = Math.floor(w * 0.07), xe = Math.floor(w * 0.88);
+    var xs = Math.floor(w * 0.07), xe = Math.floor(w * 0.88);
     var y0 = Math.floor(h * 0.16), y1 = Math.floor(h * 0.85);
     var n = 0, X, Y;
 
     function hit(idx){
       var r = D[idx], g = D[idx + 1], b = D[idx + 2];
-      return (g - r > 22 && g > 50 && Math.abs(g - b) < 30) ||
-             (r - g > 30 && r - b > 25 && r > 70 && Math.abs(g - b) < 45);
+      var greenCandle = (g - r > 22 && g > 55 && Math.abs(g - b) < 35);
+      var redCandle = (r - g > 28 && r - b > 22 && r > 70 && Math.abs(g - b) < 50);
+      var lineBright = ((r + g + b) / 3 > 165 && Math.max(r, g, b) - Math.min(r, g, b) < 45);
+      return greenCandle || redCandle || lineBright;
     }
 
     var rows = new Array(h).fill(0);
@@ -211,7 +216,7 @@ button:focus-visible,.drop:focus-within{outline:3px solid var(--accent);outline-
     for(X = xs; X < xe; X++){
       var rs = -1, re = -1, bs = -1, be = -1, last = -9;
       for(Y = y0; Y < y1; Y++){
-        if(rows[Y] > xe * 0.7 || !hit((Y * w + X) * 4)) continue;
+        if(rows[Y] > (xe - xs) * 0.65 || !hit((Y * w + X) * 4)) continue;
         if(rs < 0 || Y - last > 3) rs = Y;
         last = Y;
         re = Y;
@@ -219,10 +224,154 @@ button:focus-visible,.drop:focus-within{outline:3px solid var(--accent);outline-
       }
       if(bs >= 0 && be - bs >= 1){ tp[X] = bs; bt[X] = be; n++; }
     }
-    found = n > w * 0.08;
+    found = n > (xe - xs) * 0.12;
   }
 
-function drawOverlay(w, h, lines){
+  function collectSwings(w){
+    var win = Math.max(5, Math.floor(w / 45));
+    var rawHighs = [], rawLows = [];
+
+    for(var x = 0; x < w; x++){
+      if(tp[x] < 0 && bt[x] < 0) continue;
+      var isHi = tp[x] >= 0, isLo = bt[x] >= 0;
+      for(var k = Math.max(0, x - win); k <= Math.min(w - 1, x + win); k++){
+        if(k === x) continue;
+        if(isHi && tp[k] >= 0 && tp[k] < tp[x]) isHi = false;
+        if(isLo && bt[k] >= 0 && bt[k] > bt[x]) isLo = false;
+      }
+      if(isHi) rawHighs.push({ x: x, y: tp[x] });
+      if(isLo) rawLows.push({ x: x, y: bt[x] });
+    }
+
+    function thin(pts){
+      var outPts = [];
+      var minGap = Math.max(8, Math.floor(w / 24));
+      for(var i = 0; i < pts.length; i++){
+        if(!outPts.length || pts[i].x - outPts[outPts.length - 1].x >= minGap){
+          outPts.push(pts[i]);
+        } else {
+          var prevPt = outPts[outPts.length - 1];
+          if(Math.abs(pts[i].y - prevPt.y) > 4) outPts[outPts.length - 1] = pts[i];
+        }
+      }
+      return outPts;
+    }
+
+    return { highs: thin(rawHighs), lows: thin(rawLows) };
+  }
+
+  function fitLine(pts, mode){
+    if(pts.length < 2) return null;
+    var n = pts.length, sx = 0, sy = 0, sxx = 0, sxy = 0;
+    for(var i = 0; i < n; i++){
+      sx += pts[i].x; sy += pts[i].y;
+      sxx += pts[i].x * pts[i].x; sxy += pts[i].x * pts[i].y;
+    }
+    var denom = n * sxx - sx * sx;
+    if(Math.abs(denom) < 1e-6) return null;
+    var m = (n * sxy - sx * sy) / denom;
+    var b = (sy - m * sx) / n;
+
+    // Ekran koordinatinda y asagi artar: 'top' icin en yuksek (en kucuk y) sinira, 'bot' icin en asagi (en buyuk y) sinira yasla
+    var offset = 0;
+    for(var j = 0; j < n; j++){
+      var diff = pts[j].y - (m * pts[j].x + b);
+      if(mode === 'top' && diff < offset) offset = diff;
+      if(mode === 'bot' && diff > offset) offset = diff;
+    }
+    b += offset * 0.85;
+
+    return {
+      m: m,
+      b: b,
+      x0: pts[0].x,
+      x1: pts[n - 1].x,
+      y0: m * pts[0].x + b,
+      y1: m * pts[n - 1].x + b
+    };
+  }
+
+  function detectPatterns(){
+    var sw = collectSwings(Math.max(tp.length, bt.length));
+    var w = Math.max(tp.length, bt.length);
+    var topLn = fitLine(sw.highs, 'top');
+    var botLn = fitLine(sw.lows, 'bot');
+    var cards = [], lines = [];
+
+    if(topLn){
+      lines.push({ x1: topLn.x0, y1: topLn.y0, x2: topLn.x1, y2: topLn.y1, color: '#F08A5D', width: 2.5 });
+    }
+    if(botLn){
+      lines.push({ x1: botLn.x0, y1: botLn.y0, x2: botLn.x1, y2: botLn.y1, color: '#3FC9A6', width: 2.5 });
+    }
+
+    if(topLn && botLn){
+      // y asagi dogru arttigi icin m < 0 grafikte yukselis, m > 0 dusus demektir
+      var upTop = topLn.m < -0.06;
+      var downTop = topLn.m > 0.06;
+      var upBot = botLn.m < -0.06;
+      var downBot = botLn.m > 0.06;
+
+      var gap0 = Math.max(8, Math.abs(botLn.y0 - topLn.y0));
+      var gap1 = Math.max(4, Math.abs(botLn.y1 - topLn.y1));
+      var converging = gap1 < gap0 * 0.72;
+      var parallel = Math.abs(topLn.m - botLn.m) < 0.05 && !converging;
+
+      var midY0 = (topLn.y0 + botLn.y0) / 2;
+      var midY1 = (topLn.y1 + botLn.y1) / 2;
+      var xStart = Math.min(topLn.x0, botLn.x0);
+      var xEnd = Math.max(topLn.x1, botLn.x1);
+      lines.push({ x1: xStart, y1: midY0, x2: xEnd, y2: midY1, color: '#6C8EEF', width: 1.6, dash: '6 5' });
+
+      if(upTop && upBot && parallel){
+        cards.push({
+          dir: 'up', badge: 'Yükselen Kanal', conf: 78,
+          desc: 'Üst ve alt sınır çizgileri yukarı yönde paralel ilerliyor. Trend bandı içinde alıcılar baskın.'
+        });
+      } else if(downTop && downBot && parallel){
+        cards.push({
+          dir: 'down', badge: 'Düşen Kanal', conf: 78,
+          desc: 'Fiyat alt ve üst çizgiler arasında aşağı eğimli kanalda hareket ediyor. Direnç temasları izlenmeli.'
+        });
+      }
+
+      if(converging){
+        var squeeze = Math.min(24, Math.round((1 - gap1 / gap0) * 35));
+        if(downTop && upBot){
+          cards.push({
+            dir: 'flat', badge: 'Simetrik / Daralan Üçgen', conf: Math.min(86, 62 + squeeze),
+            desc: 'Üst çizgi aşağı, alt çizgi yukarı eğimle sıkışıyor. Daralan aralıktan net kırılım yönü takip edilmeli.'
+          });
+        } else if(!upTop && !downTop && upBot){
+          cards.push({
+            dir: 'up', badge: 'Yükselen Üçgen', conf: Math.min(85, 60 + squeeze),
+            desc: 'Direnç bandı yataya yakın seyrederken dipler yukarı taşınıyor. Yukarı kırılım ihtimali güçleniyor.'
+          });
+        } else if(downTop && !downBot){
+          cards.push({
+            dir: 'down', badge: 'Alçalan Üçgen', conf: Math.min(85, 60 + squeeze),
+            desc: 'Tepeler aşağı çekilirken alt destek bandı yatay kalıyor. Destek kırılımında satış hızlanabilir.'
+          });
+        }
+      } else if(parallel && !upTop && !downTop && !upBot && !downBot){
+        cards.push({
+          dir: 'flat', badge: 'Yatay Kanal / Bant', conf: 68,
+          desc: 'Fiyat yatay destek ve direnç bantları arasında dengeleniyor. Bant dışı kapanışlar yön tayin eder.'
+        });
+      }
+    }
+
+    if(!cards.length){
+      cards.push({
+        dir: 'flat', badge: 'Temel Yapı Tarandı', conf: 55,
+        desc: 'Fiyat hareketi tarandı ancak belirgin kanal veya üçgen sıkışması oluşmadı. Farklı zaman dilimi denenebilir.'
+      });
+    }
+
+    return { cards: cards, lines: lines, w: w };
+  }
+
+  function drawOverlay(w, h, lines){
     while(ov.firstChild) ov.removeChild(ov.firstChild);
     ov.setAttribute('viewBox', '0 0 ' + w + ' ' + h);
     if(!tl.checked) return;
@@ -240,92 +389,6 @@ function drawOverlay(w, h, lines){
       el.setAttribute('stroke-linecap', 'round');
       ov.appendChild(el);
     });
-  }
-
-  function linearReg(pts){
-    var n = pts.length;
-    if(n < 2) return null;
-    var sx = 0, sy = 0, sxx = 0, sxy = 0;
-    for(var i = 0; i < n; i++){
-      sx += pts[i].x; sy += pts[i].y;
-      sxx += pts[i].x * pts[i].x; sxy += pts[i].x * pts[i].y;
-    }
-    var denom = n * sxx - sx * sx;
-    if(Math.abs(denom) < 1e-6) return null;
-    var m = (n * sxy - sx * sy) / denom;
-    var b = (sy - m * sx) / n;
-    return { m: m, b: b, x0: pts[0].x, x1: pts[n - 1].x };
-  }
-
-  function collectExtremes(w){
-    var highs = [], lows = [];
-    var step = Math.max(4, Math.floor(w / 70));
-    for(var x = 0; x < w; x += step){
-      var hi = Infinity, lo = -Infinity, hx = -1, lx = -1;
-      for(var i = x; i < Math.min(w, x + step); i++){
-        if(tp[i] >= 0 && tp[i] < hi){ hi = tp[i]; hx = i; }
-        if(bt[i] >= 0 && bt[i] > lo){ lo = bt[i]; lx = i; }
-      }
-      if(hx >= 0) highs.push({ x: hx, y: hi });
-      if(lx >= 0) lows.push({ x: lx, y: lo });
-    }
-    return { highs: highs, lows: lows };
-  }
-
-  function detectPatterns(w, h){
-    var ext = collectExtremes(w);
-    var rTop = linearReg(ext.highs);
-    var rBot = linearReg(ext.lows);
-    var cards = [], lines = [];
-
-    if(rTop && rBot){
-      var yTop0 = rTop.m * rTop.x0 + rTop.b, yTop1 = rTop.m * rTop.x1 + rTop.b;
-      var yBot0 = rBot.m * rBot.x0 + rBot.b, yBot1 = rBot.m * rBot.x1 + rBot.b;
-
-      lines.push({ x1: rTop.x0, y1: yTop0, x2: rTop.x1, y2: yTop1, color: '#F08A5D', width: 2.5 });
-      lines.push({ x1: rBot.x0, y1: yBot0, x2: rBot.x1, y2: yBot1, color: '#3FC9A6', width: 2.5 });
-
-      var slopeTop = rTop.m * w;
-      var slopeBot = rBot.m * w;
-      var gap0 = Math.abs(yBot0 - yTop0);
-      var gap1 = Math.abs(yBot1 - yTop1);
-
-      if(slopeTop < -18 && slopeBot < -18){
-        var conf = Math.min(88, Math.max(58, Math.round(62 + Math.min(22, Math.abs(slopeTop + slopeBot) * 0.35))));
-        cards.push({
-          dir: 'down', badge: 'Düşüş Trendi', conf: conf,
-          desc: 'Üst ve alt tepe/dip çizgileri aşağı eğimli. Satış baskısı ve alçalan tepeler öne çıkıyor.'
-        });
-      } else if(slopeTop > 18 && slopeBot > 18){
-        var confUp = Math.min(88, Math.max(58, Math.round(62 + Math.min(22, Math.abs(slopeTop + slopeBot) * 0.35))));
-        cards.push({
-          dir: 'up', badge: 'Yükseliş Trendi', conf: confUp,
-          desc: 'Alt ve üst çizgiler yukarı yönlü ileriyor. Alıcılar yükselen diplerle trendi koruyor.'
-        });
-      }
-
-      if(gap1 < gap0 * 0.68 && Math.abs(slopeTop) > 12){
-        var confTri = Math.min(86, Math.max(56, Math.round(60 + (1 - gap1 / Math.max(1, gap0)) * 35)));
-        cards.push({
-          dir: slopeBot > 12 ? 'up' : 'flat', badge: 'Simetrik / Daralan Üçgen', conf: confTri,
-          desc: 'Fiyat aralığı sağa doğru sıkışıyor. Kırılım yönünde hacim ve mum kapanışı teyidi önemli.'
-        });
-      } else if(Math.abs(slopeTop - slopeBot) < 22 && gap1 >= gap0 * 0.72){
-        cards.push({
-          dir: 'flat', badge: 'Yatay Kanal / Bant', conf: 64,
-          desc: 'Fiyat belirli üst ve alt bantlar arasında yatay dengeleniyor. Destek ve direnç sınırları izlenmeli.'
-        });
-      }
-    }
-
-    if(!cards.length){
-      cards.push({
-        dir: 'flat', badge: 'Temel Yapı Tarandı', conf: 52,
-        desc: 'Mum/çizgi yoğunluğu algılandı ancak net üçgen veya güçlü trend eğimi belirginleşmedi. Zaman dilimini kontrol edebilirsin.'
-      });
-    }
-
-    return { cards: cards, lines: lines };
   }
 
   function renderResults(res){
@@ -378,22 +441,23 @@ function drawOverlay(w, h, lines){
     var h = Math.min(600, prev.naturalHeight);
     scan(w, h);
     if(!found){
+      lastResult = null;
       while(ov.firstChild) ov.removeChild(ov.firstChild);
       out.textContent = 'Grafikte yeterli fiyat/çizgi verisi okunamadı.';
       return;
     }
-    var res = detectPatterns(w, h);
-    drawOverlay(w, h, res.lines);
-    renderResults(res);
+    lastResult = detectPatterns();
+    lastResult.h = h;
+    drawOverlay(w, h, lastResult.lines);
+    renderResults(lastResult);
     status.textContent = 'Analiz ve çizim tamamlandı.';
   }
 
   tl.addEventListener('change', function(){
-    if(prev.naturalWidth && found){
+    if(lastResult && found){
       var w = Math.min(900, prev.naturalWidth);
       var h = Math.min(600, prev.naturalHeight);
-      var res = detectPatterns(w, h);
-      drawOverlay(w, h, res.lines);
+      drawOverlay(w, h, lastResult.lines);
     }
   });
 
