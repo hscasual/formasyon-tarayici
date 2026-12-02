@@ -156,7 +156,34 @@ button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
     if(f){ ev.preventDefault(); applyImage(f,'yapıştır'); }
   });
 
-  var tp=[],bt=[],found=false,lastX=-1;
+  var tp=[],bt=[],found=false,firstX=-1,lastX=-1,scanY0=0,scanY1=0;
+
+  function autoCropBounds(D,w,h,hit){
+    var xs=Math.floor(w*.06),xe=Math.floor(w*.90),y0=Math.floor(h*.12),y1=Math.floor(h*.88);
+    var colCounts=new Array(w).fill(0),rowCounts=new Array(h).fill(0),x,y;
+    for(y=y0;y<y1;y++){
+      for(x=xs;x<xe;x++){
+        if(hit((y*w+x)*4)){
+          colCounts[x]++;
+          rowCounts[y]++;
+        }
+      }
+    }
+    var activeX=[];
+    for(x=xs;x<xe;x++) if(colCounts[x]>=2) activeX.push(x);
+    var activeY=[];
+    for(y=y0;y<y1;y++) if(rowCounts[y]>=3) activeY.push(y);
+    if(activeX.length>=12&&activeY.length>=12){
+      var p10x=activeX[Math.floor(activeX.length*.05)];
+      var p90x=activeX[Math.floor(activeX.length*.95)];
+      var p05y=activeY[Math.floor(activeY.length*.04)];
+      var p95y=activeY[Math.floor(activeY.length*.94)];
+      if(p90x-p10x>w*.25&&p95y-p05y>h*.18){
+        return {xs:p10x,xe:p90x,y0:p05y,y1:p95y};
+      }
+    }
+    return {xs:xs,xe:xe,y0:y0,y1:y1};
+  }
 
   function scan(w,h){
     var c=document.createElement('canvas');c.width=w;c.height=h;
@@ -164,38 +191,44 @@ button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
     if(!cx){found=false;return;}
     cx.drawImage(prev,0,0,w,h);
     var D=cx.getImageData(0,0,w,h).data;
-    var xs=Math.floor(w*.07),xe=Math.floor(w*.88),y0=Math.floor(h*.16),y1=Math.floor(h*.85),n=0,X,Y;
-    lastX=-1;
     var lum=0,cnt=0;
     for(var q=0;q<D.length;q+=4*37){lum+=(D[q]+D[q+1]+D[q+2])/3;cnt++;}
     var dark=(lum/cnt)<120;
     function hit(idx){
       var r=D[idx],g=D[idx+1],b=D[idx+2];
-      var gc=(g-r>22&&g>55&&Math.abs(g-b)<35),rc=(r-g>28&&r-b>22&&r>70&&Math.abs(g-b)<50);
-      var lb=dark&&((r+g+b)/3>168&&Math.max(r,g,b)-Math.min(r,g,b)<42);
+      var gc=(g-r>20&&g>50&&Math.abs(g-b)<38),rc=(r-g>25&&r-b>20&&r>65&&Math.abs(g-b)<52);
+      var lb=dark&&((r+g+b)/3>165&&Math.max(r,g,b)-Math.min(r,g,b)<44);
       return gc||rc||lb;
     }
+    var bnd=autoCropBounds(D,w,h,hit);
+    var xs=bnd.xs,xe=bnd.xe,y0=bnd.y0,y1=bnd.y1,n=0,X,Y;
+    scanY0=y0;scanY1=y1;firstX=-1;lastX=-1;
+
     var rows=new Array(h).fill(0);
     for(Y=y0;Y<y1;Y++)for(X=xs;X<xe;X++)if(hit((Y*w+X)*4))rows[Y]++;
     tp=new Array(w).fill(-1);bt=new Array(w).fill(-1);
     for(X=xs;X<xe;X++){
       var colHits=0;
       for(Y=y0;Y<y1;Y++)if(hit((Y*w+X)*4))colHits++;
-      if(colHits>(y1-y0)*.42)continue;
+      if(colHits>(y1-y0)*.45)continue;
       var rs=-1,re=-1,bs=-1,be=-1,last=-9;
       for(Y=y0;Y<y1;Y++){
-        if(rows[Y]>(xe-xs)*.55||!hit((Y*w+X)*4))continue;
+        if(rows[Y]>(xe-xs)*.58||!hit((Y*w+X)*4))continue;
         if(rs<0||Y-last>3)rs=Y;
         last=Y;re=Y;
         if(bs<0||(re-rs)>(be-bs)){bs=rs;be=re;}
       }
-      if(bs>=0&&be-bs>=1&&(be-bs)<(y1-y0)*.65){tp[X]=bs;bt[X]=be;lastX=X;n++;}
+      if(bs>=0&&be-bs>=1&&(be-bs)<(y1-y0)*.68){
+        tp[X]=bs;bt[X]=be;
+        if(firstX<0)firstX=X;
+        lastX=X;n++;
+      }
     }
-    found=n>(xe-xs)*.08;
+    found=n>(xe-xs)*.07;
   }
 
   function collectSwings(w){
-    var win=Math.max(10,Math.floor(w/30)),rawHighs=[],rawLows=[];
+    var win=Math.max(9,Math.floor(w/34)),rawHighs=[],rawLows=[];
     for(var x=0;x<w;x++){
       if(tp[x]<0&&bt[x]<0)continue;
       var isHi=tp[x]>=0,isLo=bt[x]>=0;
@@ -208,127 +241,35 @@ button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
       if(isLo)rawLows.push({x:x,y:bt[x]});
     }
     function thin(pts){
-      var o=[],minGap=Math.max(16,Math.floor(w/15));
+      var o=[],minGap=Math.max(14,Math.floor(w/18));
       for(var i=0;i<pts.length;i++){
         if(!o.length||pts[i].x-o[o.length-1].x>=minGap)o.push(pts[i]);
-        else{var p=o[o.length-1];if(Math.abs(pts[i].y-p.y)>7)o[o.length-1]=pts[i];}
+        else{var p=o[o.length-1];if(Math.abs(pts[i].y-p.y)>6)o[o.length-1]=pts[i];}
       }
       return o;
     }
     var highs=thin(rawHighs),lows=thin(rawLows);
-    if(highs.length>6)highs=highs.slice(highs.length-6);
-    if(lows.length>6)lows=lows.slice(lows.length-6);
+    if(highs.length>7)highs=highs.slice(highs.length-7);
+    if(lows.length>7)lows=lows.slice(lows.length-7);
     return {highs:highs,lows:lows};
   }
 
-  function trim(pts){
-    if(pts.length<5)return pts;
-    var n=pts.length,sx=0,sy=0,sxx=0,sxy=0,i;
-    for(i=0;i<n;i++){sx+=pts[i].x;sy+=pts[i].y;sxx+=pts[i].x*pts[i].x;sxy+=pts[i].x*pts[i].y;}
-    var den=n*sxx-sx*sx;if(Math.abs(den)<1e-6)return pts;
-    var m=(n*sxy-sx*sy)/den,b=(sy-m*sx)/n;
-    var res=pts.map(function(q){return Math.abs(q.y-(m*q.x+b));});
-    var med=res.slice().sort(function(a,c){return a-c;})[Math.floor(n/2)],lim=Math.max(lastH*.06,2.2*med);
-    var k=pts.filter(function(q,j){return res[j]<=lim;});
-    return k.length>=3?k:pts;
-  }
-
-  function fitLine(pts,mode,endCapX){
+  function fitPeakLine(pts,mode,endCapX,bandH){
     if(!pts||pts.length<2)return null;
-    pts=trim(pts);
-    var spanX=pts[pts.length-1].x-pts[0].x;if(spanX<35)return null;
-    var n=pts.length,sx=0,sy=0,sxx=0,sxy=0,i;
-    for(i=0;i<n;i++){sx+=pts[i].x;sy+=pts[i].y;sxx+=pts[i].x*pts[i].x;sxy+=pts[i].x*pts[i].y;}
-    var den=n*sxx-sx*sx;if(Math.abs(den)<1e-6)return null;
-    var m=(n*sxy-sx*sy)/den,b=(sy-m*sx)/n,off=0;
-    for(var j=0;j<n;j++){
-      var d=pts[j].y-(m*pts[j].x+b);
-      if(mode==='top'&&d<off)off=d;
-      if(mode==='bot'&&d>off)off=d;
-    }
-    b+=off*.5;
-    var x0=pts[0].x,x1=(typeof endCapX==='number'&&endCapX>pts[n-1].x)?endCapX:pts[n-1].x;
-    return {m:m,b:b,x0:x0,x1:x1,y0:m*x0+b,y1:m*x1+b};
-  }
-
-  function detectPatterns(){
-    var w=Math.max(tp.length,bt.length),sw=collectSwings(w),end=lastX>0?lastX:w-1;
-    var topLn=fitLine(sw.highs,'top',end),botLn=fitLine(sw.lows,'bot',end),cards=[],lines=[];
-    if(topLn)lines.push({x1:topLn.x0,y1:topLn.y0,x2:topLn.x1,y2:topLn.y1,color:'#F08A5D',width:2.5});
-    if(botLn)lines.push({x1:botLn.x0,y1:botLn.y0,x2:botLn.x1,y2:botLn.y1,color:'#3FC9A6',width:2.5});
-    if(topLn&&botLn){
-      var span=Math.max(40,Math.max(topLn.x1,botLn.x1)-Math.min(topLn.x0,botLn.x0));
-      var nT=((topLn.y1-topLn.y0)/span)*100,nB=((botLn.y1-botLn.y0)/span)*100;
-      var upTop=nT<-3.5,downTop=nT>3.5,upBot=nB<-3.5,downBot=nB>3.5;
-      var gap0=Math.max(8,Math.abs(botLn.y0-topLn.y0)),gap1=Math.max(4,Math.abs(botLn.y1-topLn.y1));
-      var converging=gap1<gap0*.82,parallel=Math.abs(nT-nB)<7.5&&!converging;
-      var xS=Math.min(topLn.x0,botLn.x0),xE=Math.max(topLn.x1,botLn.x1);
-      var mid0=(topLn.m*xS+topLn.b+botLn.m*xS+botLn.b)/2,mid1=(topLn.m*xE+topLn.b+botLn.m*xE+botLn.b)/2;
-      lines.push({x1:xS,y1:mid0,x2:xE,y2:mid1,color:'#6C8EEF',width:1.6,dash:'6 5'});
-      if(upTop&&upBot&&parallel)cards.push({dir:'up',badge:'Yükselen kanal',conf:78,desc:'Üst ve alt sınır çizgileri yukarı yönde paralel ilerliyor. Fiyat bu bandın içinde hareket ediyor.'});
-      else if(downTop&&downBot&&parallel)cards.push({dir:'down',badge:'Düşen kanal',conf:78,desc:'Fiyat alt ve üst çizgiler arasında aşağı eğimli bir kanalda hareket ediyor.'});
-      if(converging){
-        var sq=Math.min(22,Math.round((1-gap1/gap0)*32));
-        if(downTop&&upBot)cards.push({dir:'flat',badge:'Simetrik / daralan üçgen',conf:Math.min(85,62+sq),desc:'Üst çizgi aşağı, alt çizgi yukarı eğimli; fiyat daralan bir aralığa sıkışıyor. Yön, kırılımın hangi tarafa olacağına bağlı.'});
-        else if(!upTop&&!downTop&&upBot)cards.push({dir:'up',badge:'Yükselen üçgen',conf:Math.min(84,60+sq),desc:'Direnç bandı yataya yakın, dipler yukarı taşınıyor. Klasik yorumda yukarı yönlü eğilim olarak okunur.'});
-        else if(downTop&&!downBot)cards.push({dir:'down',badge:'Alçalan üçgen',conf:Math.min(84,60+sq),desc:'Tepeler aşağı çekilirken alt destek bandı yatay kalıyor. Klasik yorumda aşağı yönlü eğilim olarak okunur.'});
-        else if(upTop&&upBot)cards.push({dir:'up',badge:'Daralan yükselen kama / kanal',conf:Math.min(82,60+sq),desc:'Fiyat yukarı eğimli bir bant içinde sağa doğru daralıyor.'});
-        else if(downTop&&downBot)cards.push({dir:'down',badge:'Daralan düşen kama / kanal',conf:Math.min(82,60+sq),desc:'Fiyat aşağı eğimli bir bant içinde sağa doğru sıkışıyor.'});
-      }else if(parallel&&!upTop&&!downTop&&!upBot&&!downBot){
-        cards.push({dir:'flat',badge:'Yatay kanal / bant',conf:68,desc:'Fiyat yatay destek ve direnç bantları arasında dengeleniyor. Bant dışı kapanışlar yön belirler.'});
-      }
-    }
-    if(!cards.length)cards.push({dir:'flat',badge:'Net formasyon oluşmadı',conf:55,desc:'Fiyat yapısı tarandı ancak belirgin kanal ya da üçgen sıkışması görülmedi.'});
-    return {cards:cards,lines:lines};
-  }
-
-  function drawOverlay(w,h,lines){
-    ov.textContent='';ov.setAttribute('viewBox','0 0 '+w+' '+h);
-    if(!tl.checked)return;
-    var ns='http://www.w3.org/2000/svg';
-    lines.forEach(function(ln){
-      var e=document.createElementNS(ns,'line');
-      e.setAttribute('x1',ln.x1);e.setAttribute('y1',ln.y1);e.setAttribute('x2',ln.x2);e.setAttribute('y2',ln.y2);
-      e.setAttribute('stroke',ln.color||'#3FC9A6');e.setAttribute('stroke-width',ln.width||2.5);
-      if(ln.dash)e.setAttribute('stroke-dasharray',ln.dash);
-      e.setAttribute('stroke-linecap','round');
-      ov.appendChild(e);
-    });
-  }
-
-  function renderResults(res){
-    out.textContent='';
-    var box=document.createElement('div');box.className='summary-box';
-    var sum=document.createElement('p');sum.id='summary';
-    sum.textContent=res.cards.length+' olası formasyon ya da yapı tespit edildi.';
-    box.appendChild(sum);out.appendChild(box);
-    res.cards.forEach(function(c){
-      var card=document.createElement('div');card.className='card '+c.dir;
-      var top=document.createElement('div');top.className='top';
-      var name=document.createElement('span');name.className='name';name.textContent=c.badge;
-      var tag=document.createElement('span');tag.className='tag';tag.textContent='Uyum %'+c.conf;
-      top.appendChild(name);top.appendChild(tag);
-      var bar=document.createElement('div');bar.className='bar';
-      var fill=document.createElement('i');fill.style.width=c.conf+'%';bar.appendChild(fill);
-      var p=document.createElement('p');p.textContent=c.desc;
-      card.appendChild(top);card.appendChild(bar);card.appendChild(p);
-      out.appendChild(card);
-    });
-  }
-
-  function analyze(){
-    if(!prev.naturalWidth||!prev.naturalHeight){setSt('Önce bir grafik görseli yükle.');return;}
-    var w=Math.min(900,prev.naturalWidth),h=Math.max(1,Math.round(w*prev.naturalHeight/prev.naturalWidth));
-    lastW=w;lastH=h;
-    scan(w,h);
-    if(!found){lastResult=null;ov.textContent='';out.textContent='';setSt('Grafikte yeterli mum ya da çizgi verisi okunamadı. Menü ve reklamlar olmadan, grafik net görünecek şekilde ekran görüntüsü al.');return;}
-    lastResult=detectPatterns();
-    drawOverlay(w,h,lastResult.lines);renderResults(lastResult);
-    setSt('Analiz ve çizim tamamlandı.');
-  }
-  tl.addEventListener('change',function(){if(lastResult&&found)drawOverlay(lastW,lastH,lastResult.lines);});
-  go.addEventListener('click',analyze);
-})();
-</script>
-</body>
-</html>
+    var best=null,tol=Math.max(5,bandH*.045);
+    for(var i=0;i<pts.length;i++){
+      for(var j=i+1;j<pts.length;j++){
+        var dx=pts[j].x-pts[i].x;
+        if(dx<28)continue;
+        var m=(pts[j].y-pts[i].y)/dx;
+        var b=pts[i].y-m*pts[i].x;
+        var hits=0,errSum=0,viol=0;
+        for(var k=0;k<pts.length;k++){
+          var pred=m*pts[k].x+b;
+          var diff=pts[k].y-pred;
+          var ad=Math.abs(diff);
+          if(ad<=tol){hits++;errSum+=ad;}
+          if(mode==='top'&&diff<-tol*1.8)viol++;
+          if(mode==='bot'&&diff>tol*1.8)viol++;
+        }
+        var
