@@ -19,9 +19,9 @@ h1{font-size:clamp(2rem,8vw,3rem);line-height:1.05;font-weight:800;letter-spacin
 .lead{color:var(--muted);margin:0 0 24px;max-width:46ch}
 .drop{position:relative;display:block;border:2px dashed var(--line);background:var(--surface);border-radius:14px;padding:22px;text-align:center;cursor:pointer;transition:border-color .15s}
 .drop:hover,.drop:focus-within,.drop.over{border-color:var(--accent)}
-.drop input{position:absolute;opacity:0;width:1px;height:1px}
-.drop strong{display:block;font-size:1.05rem}
-.drop span{color:var(--muted);font-size:.92rem}
+.drop input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
+.drop strong{display:block;font-size:1.05rem;pointer-events:none}
+.drop span{color:var(--muted);font-size:.92rem;pointer-events:none}
 .stage{position:relative;margin-top:14px;line-height:0}
 #preview{display:none;width:100%;height:auto;border-radius:10px;border:1px solid var(--line);background:var(--surface)}
 #ov{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
@@ -55,7 +55,7 @@ button:focus-visible,.drop:focus-within{outline:3px solid var(--accent);outline-
   <h1>Grafiği at, formasyonu gör.</h1>
   <p class="lead">Herhangi bir hisse grafiğinin ekran görüntüsünü yükle. Grafikte görünen formasyonları güven oranıyla listeleyelim.</p>
 
-  <label class="drop" id="drop">
+  <label class="drop" id="drop" for="file">
     <input type="file" id="file" accept="image/*">
     <strong>Ekran görüntüsü seç</strong>
     <span>ya da buraya sürükle, ya da yapıştır</span>
@@ -86,35 +86,47 @@ button:focus-visible,.drop:focus-within{outline:3px solid var(--accent);outline-
 
   var blob = null, previewUrl = null, lastResult = null;
 
-  function setPreviewSrc(newBlob){
+  function setPreviewSrc(srcObj){
     if(previewUrl){
       URL.revokeObjectURL(previewUrl);
       previewUrl = null;
     }
-    previewUrl = URL.createObjectURL(newBlob);
+    previewUrl = URL.createObjectURL(srcObj);
+    prev.onload = function(){
+      go.disabled = false;
+      status.textContent = 'Görsel hazır. "Formasyonları bul" butonuna bas.';
+    };
+    prev.onerror = function(){
+      status.textContent = 'Görsel önizlemesi açılamadı.';
+    };
     prev.src = previewUrl;
     prev.style.display = 'block';
   }
 
   function shrink(f){
     return new Promise(function(res){
-      var img = new Image(), url = URL.createObjectURL(f);
+      var url = URL.createObjectURL(f);
+      var img = new Image();
       img.onload = function(){
-        var m = 1600, s = Math.min(1, m / Math.max(img.width, img.height));
-        var c = document.createElement('canvas');
-        c.width = Math.max(1, Math.round(img.width * s));
-        c.height = Math.max(1, Math.round(img.height * s));
-        var ctx = c.getContext('2d');
-        if(ctx){
-          ctx.drawImage(img, 0, 0, c.width, c.height);
-          c.toBlob(function(b){
-            URL.revokeObjectURL(url);
-            res(b || f);
-          }, 'image/jpeg', 0.88);
-        } else {
-          URL.revokeObjectURL(url);
-          res(f);
-        }
+        try{
+          var m = 1600;
+          var maxDim = Math.max(img.width || 1, img.height || 1);
+          var s = Math.min(1, m / maxDim);
+          var c = document.createElement('canvas');
+          c.width = Math.max(1, Math.round((img.width || 1) * s));
+          c.height = Math.max(1, Math.round((img.height || 1) * s));
+          var ctx = c.getContext('2d');
+          if(ctx && c.width > 0 && c.height > 0){
+            ctx.drawImage(img, 0, 0, c.width, c.height);
+            c.toBlob(function(b){
+              URL.revokeObjectURL(url);
+              res(b || f);
+            }, 'image/jpeg', 0.9);
+            return;
+          }
+        } catch(e){}
+        URL.revokeObjectURL(url);
+        res(f);
       };
       img.onerror = function(){
         URL.revokeObjectURL(url);
@@ -125,8 +137,13 @@ button:focus-visible,.drop:focus-within{outline:3px solid var(--accent);outline-
   }
 
   function setImage(f){
-    if(!f || (f.type && !/^image\//.test(f.type))){
+    if(!f){
       status.textContent = 'Lütfen bir görüntü dosyası seç.';
+      return;
+    }
+    var isImg = (!f.type && f.size > 0) || /^image\//.test(f.type || '');
+    if(!isImg){
+      status.textContent = 'Lütfen geçerli bir görüntü dosyası seç.';
       return;
     }
     status.textContent = 'Görsel hazırlanıyor...';
@@ -134,8 +151,379 @@ button:focus-visible,.drop:focus-within{outline:3px solid var(--accent);outline-
     lastResult = null;
     while(ov.firstChild) ov.removeChild(ov.firstChild);
 
+    // Önce doğrudan dosyayı göster, küçültme tamamlanınca güncelleyelim
+    blob = f;
+    setPreviewSrc(f);
+
     shrink(f).then(function(b){
-      blob = b;
-      setPreviewSrc(b);
-      go.disabled = false;
-      status
+      if(b && b.size > 0){
+        blob = b;
+        setPreviewSrc(b);
+      }
+    }).catch(function(){
+      // Ham dosya zaten önizlemede açık
+    });
+  }
+
+  function extractPastedImage(ev){
+    var cd = ev.clipboardData || window.clipboardData;
+    if(!cd) return null;
+    if(cd.files && cd.files.length){
+      for(var j = 0; j < cd.files.length; j++){
+        var fl0 = cd.files[j];
+        if(fl0 && (/^image\//.test(fl0.type || '') || fl0.size > 0)) return fl0;
+      }
+    }
+    if(cd.items){
+      for(var i = 0; i < cd.items.length; i++){
+        var it = cd.items[i];
+        if(it && it.kind === 'file'){
+          var fl = it.getAsFile();
+          if(fl) return fl;
+        }
+      }
+    }
+    return null;
+  }
+
+  fileEl.addEventListener('change', function(){
+    if(fileEl.files && fileEl.files[0]){
+      setImage(fileEl.files[0]);
+      fileEl.value = '';
+    }
+  });
+  ['dragenter', 'dragover'].forEach(function(e){
+    drop.addEventListener(e, function(ev){
+      ev.preventDefault();
+      if(ev.dataTransfer) ev.dataTransfer.dropEffect = 'copy';
+      drop.classList.add('over');
+    });
+  });
+  ['dragleave', 'drop'].forEach(function(e){
+    drop.addEventListener(e, function(ev){
+      ev.preventDefault();
+      drop.classList.remove('over');
+    });
+  });
+  drop.addEventListener('drop', function(ev){
+    var f = ev.dataTransfer && ev.dataTransfer.files && ev.dataTransfer.files[0];
+    if(f) setImage(f);
+  });
+  window.addEventListener('paste', function(ev){
+    var f = extractPastedImage(ev);
+    if(f){
+      ev.preventDefault();
+      setImage(f);
+    }
+  });
+
+  var tp = [], bt = [], found = false;
+
+  function scan(w, h){
+    var c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    var cx = c.getContext('2d', { willReadFrequently: true });
+    if(!cx){ found = false; return; }
+    cx.drawImage(prev, 0, 0, w, h);
+    var D = cx.getImageData(0, 0, w, h).data;
+    var xs = Math.floor(w * 0.07), xe = Math.floor(w * 0.88);
+    var y0 = Math.floor(h * 0.16), y1 = Math.floor(h * 0.85);
+    var n = 0, X, Y;
+
+    function hit(idx){
+      var r = D[idx], g = D[idx + 1], b = D[idx + 2];
+      var greenCandle = (g - r > 22 && g > 55 && Math.abs(g - b) < 35);
+      var redCandle = (r - g > 28 && r - b > 22 && r > 70 && Math.abs(g - b) < 50);
+      var lineBright = ((r + g + b) / 3 > 168 && Math.max(r, g, b) - Math.min(r, g, b) < 42);
+      return greenCandle || redCandle || lineBright;
+    }
+
+    var rows = new Array(h).fill(0);
+    for(Y = y0; Y < y1; Y++){
+      for(X = xs; X < xe; X++){
+        if(hit((Y * w + X) * 4)) rows[Y]++;
+      }
+    }
+
+    tp = new Array(w).fill(-1);
+    bt = new Array(w).fill(-1);
+    for(X = xs; X < xe; X++){
+      var colHits = 0;
+      for(Y = y0; Y < y1; Y++){
+        if(hit((Y * w + X) * 4)) colHits++;
+      }
+      if(colHits > (y1 - y0) * 0.42) continue;
+
+      var rs = -1, re = -1, bs = -1, be = -1, last = -9;
+      for(Y = y0; Y < y1; Y++){
+        if(rows[Y] > (xe - xs) * 0.55 || !hit((Y * w + X) * 4)) continue;
+        if(rs < 0 || Y - last > 3) rs = Y;
+        last = Y;
+        re = Y;
+        if(bs < 0 || (re - rs) > (be - bs)){ bs = rs; be = re; }
+      }
+      if(bs >= 0 && be - bs >= 1 && (be - bs) < (y1 - y0) * 0.65){
+        tp[X] = bs;
+        bt[X] = be;
+        n++;
+      }
+    }
+    found = n > (xe - xs) * 0.12;
+  }
+
+  function collectSwings(w){
+    var win = Math.max(9, Math.floor(w / 32));
+    var rawHighs = [], rawLows = [];
+
+    for(var x = 0; x < w; x++){
+      if(tp[x] < 0 && bt[x] < 0) continue;
+      var isHi = tp[x] >= 0, isLo = bt[x] >= 0;
+      for(var k = Math.max(0, x - win); k <= Math.min(w - 1, x + win); k++){
+        if(k === x) continue;
+        if(isHi && tp[k] >= 0 && tp[k] < tp[x]) isHi = false;
+        if(isLo && bt[k] >= 0 && bt[k] > bt[x]) isLo = false;
+      }
+      if(isHi) rawHighs.push({ x: x, y: tp[x] });
+      if(isLo) rawLows.push({ x: x, y: bt[x] });
+    }
+
+    function thin(pts){
+      var outPts = [];
+      var minGap = Math.max(14, Math.floor(w / 16));
+      for(var i = 0; i < pts.length; i++){
+        if(!outPts.length || pts[i].x - outPts[outPts.length - 1].x >= minGap){
+          outPts.push(pts[i]);
+        } else {
+          var prevPt = outPts[outPts.length - 1];
+          if(Math.abs(pts[i].y - prevPt.y) > 7) outPts[outPts.length - 1] = pts[i];
+        }
+      }
+      return outPts;
+    }
+
+    return { highs: thin(rawHighs), lows: thin(rawLows) };
+  }
+
+  function fitLine(pts, mode){
+    if(!pts || pts.length < 3) return null;
+    var spanX = pts[pts.length - 1].x - pts[0].x;
+    if(spanX < 40) return null;
+
+    var n = pts.length, sx = 0, sy = 0, sxx = 0, sxy = 0;
+    for(var i = 0; i < n; i++){
+      sx += pts[i].x; sy += pts[i].y;
+      sxx += pts[i].x * pts[i].x; sxy += pts[i].x * pts[i].y;
+    }
+    var denom = n * sxx - sx * sx;
+    if(Math.abs(denom) < 1e-6) return null;
+    var m = (n * sxy - sx * sy) / denom;
+    var b = (sy - m * sx) / n;
+
+    var offset = 0;
+    for(var j = 0; j < n; j++){
+      var diff = pts[j].y - (m * pts[j].x + b);
+      if(mode === 'top' && diff < offset) offset = diff;
+      if(mode === 'bot' && diff > offset) offset = diff;
+    }
+    b += offset * 0.85;
+
+    var x0 = pts[0].x;
+    var x1 = pts[n - 1].x;
+    return {
+      m: m,
+      b: b,
+      x0: x0,
+      x1: x1,
+      y0: m * x0 + b,
+      y1: m * x1 + b
+    };
+  }
+
+  function detectPatterns(){
+    var w = Math.max(tp.length, bt.length);
+    var sw = collectSwings(w);
+    var topLn = fitLine(sw.highs, 'top');
+    var botLn = fitLine(sw.lows, 'bot');
+    var cards = [], lines = [];
+
+    if(topLn){
+      lines.push({ x1: topLn.x0, y1: topLn.y0, x2: topLn.x1, y2: topLn.y1, color: '#F08A5D', width: 2.5 });
+    }
+    if(botLn){
+      lines.push({ x1: botLn.x0, y1: botLn.y0, x2: botLn.x1, y2: botLn.y1, color: '#3FC9A6', width: 2.5 });
+    }
+
+    if(topLn && botLn){
+      var span = Math.max(40, Math.max(topLn.x1, botLn.x1) - Math.min(topLn.x0, botLn.x0));
+      var normTop = ((topLn.y1 - topLn.y0) / span) * 100;
+      var normBot = ((botLn.y1 - botLn.y0) / span) * 100;
+
+      var upTop = normTop < -5;
+      var downTop = normTop > 5;
+      var upBot = normBot < -5;
+      var downBot = normBot > 5;
+
+      var gap0 = Math.max(8, Math.abs(botLn.y0 - topLn.y0));
+      var gap1 = Math.max(4, Math.abs(botLn.y1 - topLn.y1));
+      var converging = gap1 < gap0 * 0.72;
+      var parallel = Math.abs(normTop - normBot) < 6 && !converging;
+
+      var xStart = Math.min(topLn.x0, botLn.x0);
+      var xEnd = Math.max(topLn.x1, botLn.x1);
+      var midY0 = (topLn.m * xStart + topLn.b + (botLn.m * xStart + botLn.b)) / 2;
+      var midY1 = (topLn.m * xEnd + topLn.b + (botLn.m * xEnd + botLn.b)) / 2;
+      lines.push({ x1: xStart, y1: midY0, x2: xEnd, y2: midY1, color: '#6C8EEF', width: 1.6, dash: '6 5' });
+
+      if(upTop && upBot && parallel){
+        cards.push({
+          dir: 'up', badge: 'Yükselen Kanal', conf: 78,
+          desc: 'Üst ve alt sınır çizgileri yukarı yönde paralel ilerliyor. Trend bandı içinde alıcılar baskın.'
+        });
+      } else if(downTop && downBot && parallel){
+        cards.push({
+          dir: 'down', badge: 'Düşen Kanal', conf: 78,
+          desc: 'Fiyat alt ve üst çizgiler arasında aşağı eğimli kanalda hareket ediyor. Direnç temasları izlenmeli.'
+        });
+      }
+
+      if(converging){
+        var squeeze = Math.min(22, Math.round((1 - gap1 / gap0) * 32));
+        if(downTop && upBot){
+          cards.push({
+            dir: 'flat', badge: 'Simetrik / Daralan Üçgen', conf: Math.min(85, 62 + squeeze),
+            desc: 'Üst çizgi aşağı, alt çizgi yukarı eğimle sıkışıyor. Daralan aralıktan net kırılım yönü takip edilmeli.'
+          });
+        } else if(!upTop && !downTop && upBot){
+          cards.push({
+            dir: 'up', badge: 'Yükselen Üçgen', conf: Math.min(84, 60 + squeeze),
+            desc: 'Direnç bandı yataya yakın seyrederken dipler yukarı taşınıyor. Yukarı kırılım ihtimali güçleniyor.'
+          });
+        } else if(downTop && !downBot){
+          cards.push({
+            dir: 'down', badge: 'Alçalan Üçgen', conf: Math.min(84, 60 + squeeze),
+            desc: 'Tepeler aşağı çekilirken alt destek bandı yatay kalıyor. Destek kırılımında satış hızlanabilir.'
+          });
+        } else if(upTop && upBot){
+          cards.push({
+            dir: 'up', badge: 'Daralan Yükselen Kama / Kanal', conf: Math.min(82, 60 + squeeze),
+            desc: 'Fiyat yukarı eğimli bant içinde sağa doğru daralıyor. Kırılım ve hacim teyidi izlenmeli.'
+          });
+        } else if(downTop && downBot){
+          cards.push({
+            dir: 'down', badge: 'Daralan Düşen Kama / Kanal', conf: Math.min(82, 60 + squeeze),
+            desc: 'Fiyat aşağı eğimli bant içinde sağa doğru sıkışıyor. Tepki ve kırılım seviyeleri takip edilmeli.'
+          });
+        }
+      } else if(parallel && !upTop && !downTop && !upBot && !downBot){
+        cards.push({
+          dir: 'flat', badge: 'Yatay Kanal / Bant', conf: 68,
+          desc: 'Fiyat yatay destek ve direnç bantları arasında dengeleniyor. Bant dışı kapanışlar yön tayin eder.'
+        });
+      }
+    }
+
+    if(!cards.length){
+      cards.push({
+        dir: 'flat', badge: 'Net Formasyon Oluşmadı', conf: 55,
+        desc: 'Fiyat yapısı tarandı ancak belirgin kanal veya üçgen sıkışması görülmedi. Farklı zaman dilimi veya kesit denenebilir.'
+      });
+    }
+
+    return { cards: cards, lines: lines, w: w };
+  }
+
+  function drawOverlay(w, h, lines){
+    while(ov.firstChild) ov.removeChild(ov.firstChild);
+    ov.setAttribute('viewBox', '0 0 ' + w + ' ' + h);
+    if(!tl.checked) return;
+
+    var ns = 'http://www.w3.org/2000/svg';
+    lines.forEach(function(ln){
+      var el = document.createElementNS(ns, 'line');
+      el.setAttribute('x1', ln.x1);
+      el.setAttribute('y1', ln.y1);
+      el.setAttribute('x2', ln.x2);
+      el.setAttribute('y2', ln.y2);
+      el.setAttribute('stroke', ln.color || '#3FC9A6');
+      el.setAttribute('stroke-width', ln.width || 2.5);
+      if(ln.dash) el.setAttribute('stroke-dasharray', ln.dash);
+      el.setAttribute('stroke-linecap', 'round');
+      ov.appendChild(el);
+    });
+  }
+
+  function renderResults(res){
+    out.textContent = '';
+    var box = document.createElement('div');
+    box.className = 'summary-box';
+    var sum = document.createElement('p');
+    sum.id = 'summary';
+    sum.textContent = res.cards.length + ' olası formasyon/yapı tespit edildi.';
+    box.appendChild(sum);
+    out.appendChild(box);
+
+    res.cards.forEach(function(c){
+      var card = document.createElement('div');
+      card.className = 'card ' + c.dir;
+
+      var top = document.createElement('div');
+      top.className = 'top';
+      var name = document.createElement('span');
+      name.className = 'name';
+      name.textContent = c.badge;
+      var tag = document.createElement('span');
+      tag.className = 'tag';
+      tag.textContent = 'Güven %' + c.conf;
+      top.appendChild(name);
+      top.appendChild(tag);
+
+      var bar = document.createElement('div');
+      bar.className = 'bar';
+      var fill = document.createElement('i');
+      fill.style.width = c.conf + '%';
+      bar.appendChild(fill);
+
+      var p = document.createElement('p');
+      p.textContent = c.desc;
+
+      card.appendChild(top);
+      card.appendChild(bar);
+      card.appendChild(p);
+      out.appendChild(card);
+    });
+  }
+
+  function analyze(){
+    if(!prev.naturalWidth || !prev.naturalHeight){
+      status.textContent = 'Önce bir grafik görseli yükle.';
+      return;
+    }
+    var w = Math.min(900, prev.naturalWidth);
+    var h = Math.min(600, prev.naturalHeight);
+    scan(w, h);
+    if(!found){
+      lastResult = null;
+      while(ov.firstChild) ov.removeChild(ov.firstChild);
+      out.textContent = 'Grafikte yeterli fiyat/çizgi verisi okunamadı.';
+      return;
+    }
+    lastResult = detectPatterns();
+    lastResult.h = h;
+    drawOverlay(w, h, lastResult.lines);
+    renderResults(lastResult);
+    status.textContent = 'Analiz ve çizim tamamlandı.';
+  }
+
+  tl.addEventListener('change', function(){
+    if(lastResult && found){
+      var w = Math.min(900, prev.naturalWidth);
+      var h = Math.min(600, prev.naturalHeight);
+      drawOverlay(w, h, lastResult.lines);
+    }
+  });
+
+  go.addEventListener('click', analyze);
+})();
+</script>
+</body>
+</html>
