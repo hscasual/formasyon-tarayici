@@ -16,11 +16,10 @@ body{margin:0;background:var(--bg);color:var(--ink);font-family:'Schibsted Grote
 main{max-width:640px;margin:0 auto;padding:28px 18px 56px}
 h1{font-size:clamp(2rem,8vw,3rem);line-height:1.05;font-weight:800;letter-spacing:-.03em;margin:0 0 10px}
 .lead{color:var(--muted);margin:0 0 24px;max-width:48ch}
-.drop{position:relative;display:block;border:2px dashed var(--line);background:var(--surface);border-radius:14px;padding:22px;text-align:center;cursor:pointer}
+.drop{display:block;border:2px dashed var(--line);background:var(--surface);border-radius:14px;padding:22px;text-align:center;cursor:pointer}
 .drop:hover,.drop:focus-within,.drop.over{border-color:var(--accent)}
-.drop input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
-.drop strong{display:block;font-size:1.05rem;pointer-events:none}
-.drop span{color:var(--muted);font-size:.92rem;pointer-events:none}
+.drop{position:relative}.drop input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
+.drop strong{display:block;font-size:1.05rem}.drop span{color:var(--muted);font-size:.92rem}
 .stage{position:relative;margin-top:14px;line-height:0}
 #preview{display:none;width:100%;height:auto;border-radius:10px;border:1px solid var(--line);background:var(--surface)}
 #ov{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
@@ -50,15 +49,15 @@ button:focus-visible,.drop:focus-within{outline:3px solid var(--accent);outline-
 <main>
   <h1>Grafiği at, formasyonu gör.</h1>
   <p class="lead">Günlük grafiğin ekran görüntüsünü yükle. Grafikte görünen formasyonları uyum oranıyla listeleyelim. Analiz bu sayfada yapılır, yapay zekâ gerekmez.</p>
-  <label class="drop" id="drop" for="file">
-    <input type="file" id="file" accept=".png,.jpg,.jpeg,.webp,image/*">
+  <label class="drop" id="drop">
+    <input type="file" id="file" accept="image/*">
     <strong>Ekran görüntüsü seç</strong>
     <span>ya da buraya sürükle, ya da yapıştır</span>
   </label>
   <div class="stage"><img id="preview" alt="Yüklenen grafik önizlemesi"><svg id="ov" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"></svg></div>
   <label class="tog"><input type="checkbox" id="tl" checked> Trend çizgisini göster</label>
   <button id="go" disabled>Formasyonları bul</button>
-  <p id="status" role="status">Henüz görsel seçilmedi.</p>
+  <p id="status" role="status"></p>
   <div id="out"></div>
   <p class="note">Bu araç kurallara dayalı formasyon tespiti yapar, yatırım tavsiyesi vermez. “Uyum”, kuralların ne kadar tam sağlandığını gösterir, bir gerçekleşme olasılığı değildir. Kararlarını kendi araştırmana göre ver.</p>
 </main>
@@ -67,62 +66,203 @@ button:focus-visible,.drop:focus-within{outline:3px solid var(--accent);outline-
   var fileEl=document.getElementById('file'),drop=document.getElementById('drop'),prev=document.getElementById('preview'),
       go=document.getElementById('go'),status=document.getElementById('status'),out=document.getElementById('out'),
       ov=document.getElementById('ov'),tl=document.getElementById('tl');
-  var lastResult=null,lastW=0,lastH=0,loadSeq=0;
+  var blob=null,previewUrl=null,lastResult=null,lastW=0,lastH=0;
+  window.addEventListener('error',function(e){status.textContent='Hata: '+(e.message||'bilinmeyen hata');});
 
-  window.addEventListener('error',function(e){
-    status.textContent='Hata: '+(e.message||'bilinmeyen hata');
-  });
-
-  function handleFileInput(){
-    if(!fileEl || !fileEl.files || !fileEl.files.length) return;
-    var f = fileEl.files[0];
-    setImage(f, 'dosya seçimi');
-    try { fileEl.value = ''; } catch(e){}
+  function setPreviewSrc(srcObj){
+    if(previewUrl){URL.revokeObjectURL(previewUrl);previewUrl=null;}
+    previewUrl=URL.createObjectURL(srcObj);
+    prev.onload=function(){go.disabled=false;status.textContent='Görsel hazır. "Formasyonları bul" butonuna bas.';};
+    prev.onerror=function(){status.textContent='Görsel önizlemesi açılamadı. PNG ya da JPG olarak tekrar dene.';};
+    prev.src=previewUrl;prev.style.display='block';
   }
-
-  function setImage(f, sourceKind){
-    if(!f){
-      status.textContent='Dosya alınamadı.';
-      return;
-    }
-    var seq = ++loadSeq;
-    var label = (sourceKind||'dosya') + ': ' + (f.name||'görsel');
-    go.disabled = true;
-    out.textContent = '';
-    lastResult = null;
-    ov.textContent = '';
-    status.textContent = 'Seçilen dosya okunuyor (' + label + ')…';
-
-    var reader = new FileReader();
-    reader.onload = function(){
-      if(seq !== loadSeq || !reader.result) return;
-      prev.onload = function(){
-        if(seq !== loadSeq) return;
-        go.disabled = false;
-        status.textContent = 'Görsel hazır (' + prev.naturalWidth + '×' + prev.naturalHeight + '). "Formasyonları bul" butonuna bas.';
+  function shrink(f){
+    return new Promise(function(res){
+      var url=URL.createObjectURL(f),img=new Image();
+      img.onload=function(){
+        try{
+          var s=Math.min(1,1600/Math.max(img.width||1,img.height||1)),c=document.createElement('canvas');
+          c.width=Math.max(1,Math.round((img.width||1)*s));c.height=Math.max(1,Math.round((img.height||1)*s));
+          var ctx=c.getContext('2d');
+          if(ctx){ctx.drawImage(img,0,0,c.width,c.height);c.toBlob(function(b){URL.revokeObjectURL(url);res(b||f);},'image/jpeg',.9);return;}
+        }catch(e){}
+        URL.revokeObjectURL(url);res(f);
       };
-      prev.onerror = function(){
-        if(seq !== loadSeq) return;
-        go.disabled = true;
-        prev.style.display = 'none';
-        status.textContent = 'Görsel önizlemesi açılamadı. Farklı bir PNG/JPG görsel dene.';
-      };
-      prev.src = reader.result;
-      prev.style.display = 'block';
-    };
-    reader.onerror = function(){
-      if(seq !== loadSeq) return;
-      status.textContent = 'Dosya okunamadı (' + label + ').';
-    };
-    try{
-      reader.readAsDataURL(f);
-    }catch(e){
-      status.textContent = 'Dosya okuma hatası: ' + (e && e.message ? e.message : 'erişim engeli');
-    }
+      img.onerror=function(){URL.revokeObjectURL(url);res(f);};
+      img.src=url;
+    });
   }
-
+  function setImage(f){
+    if(!f){status.textContent='Lütfen bir görüntü dosyası seç.';return;}
+    if(!((!f.type&&f.size>0)||/^image\//.test(f.type||''))){status.textContent='Lütfen geçerli bir görüntü dosyası seç.';return;}
+    status.textContent='Görsel hazırlanıyor: '+(f.name||'yapıştırılan görsel')+' ('+Math.round(f.size/1024)+' KB)…';
+    out.textContent='';lastResult=null;ov.textContent='';
+    blob=f;setPreviewSrc(f);
+    shrink(f).then(function(b){if(b&&b.size>0){blob=b;setPreviewSrc(b);}}).catch(function(){});
+  }
   function extractPastedImage(ev){
-    var cd = ev.clipboardData || window.clipboardData;
-    if(!cd) return null;
-    if(cd.files && cd.files.length){
-      for(var j=0;j<cd.files.length;j
+    var cd=ev.clipboardData||window.clipboardData;if(!cd)return null;
+    if(cd.files&&cd.files.length)for(var j=0;j<cd.files.length;j++){var f0=cd.files[j];if(f0&&(/^image\//.test(f0.type||'')||f0.size>0))return f0;}
+    if(cd.items)for(var i=0;i<cd.items.length;i++){var it=cd.items[i];if(it&&it.kind==='file'){var fl=it.getAsFile();if(fl)return fl;}}
+    return null;
+  }
+  fileEl.addEventListener('change',function(){if(fileEl.files&&fileEl.files[0]){setImage(fileEl.files[0]);fileEl.value='';}});
+  ['dragenter','dragover'].forEach(function(e){drop.addEventListener(e,function(ev){ev.preventDefault();if(ev.dataTransfer)ev.dataTransfer.dropEffect='copy';drop.classList.add('over');});});
+  ['dragleave','drop'].forEach(function(e){drop.addEventListener(e,function(ev){ev.preventDefault();drop.classList.remove('over');});});
+  drop.addEventListener('drop',function(ev){var f=ev.dataTransfer&&ev.dataTransfer.files&&ev.dataTransfer.files[0];if(f)setImage(f);});
+  window.addEventListener('paste',function(ev){var f=extractPastedImage(ev);if(f){ev.preventDefault();setImage(f);}});
+
+  var tp=[],bt=[],found=false,lastX=-1;
+
+  function scan(w,h){
+    var c=document.createElement('canvas');c.width=w;c.height=h;
+    var cx=c.getContext('2d',{willReadFrequently:true});
+    if(!cx){found=false;return;}
+    cx.drawImage(prev,0,0,w,h);
+    var D=cx.getImageData(0,0,w,h).data;
+    var xs=Math.floor(w*.07),xe=Math.floor(w*.88),y0=Math.floor(h*.16),y1=Math.floor(h*.85),n=0,X,Y;
+    lastX=-1;
+    var lum=0,cnt=0;
+    for(var q=0;q<D.length;q+=4*37){lum+=(D[q]+D[q+1]+D[q+2])/3;cnt++;}
+    var dark=(lum/cnt)<120;
+    function hit(idx){
+      var r=D[idx],g=D[idx+1],b=D[idx+2];
+      var gc=(g-r>22&&g>55&&Math.abs(g-b)<35),rc=(r-g>28&&r-b>22&&r>70&&Math.abs(g-b)<50);
+      var lb=dark&&((r+g+b)/3>168&&Math.max(r,g,b)-Math.min(r,g,b)<42);
+      return gc||rc||lb;
+    }
+    var rows=new Array(h).fill(0);
+    for(Y=y0;Y<y1;Y++)for(X=xs;X<xe;X++)if(hit((Y*w+X)*4))rows[Y]++;
+    tp=new Array(w).fill(-1);bt=new Array(w).fill(-1);
+    for(X=xs;X<xe;X++){
+      var colHits=0;
+      for(Y=y0;Y<y1;Y++)if(hit((Y*w+X)*4))colHits++;
+      if(colHits>(y1-y0)*.42)continue;
+      var rs=-1,re=-1,bs=-1,be=-1,last=-9;
+      for(Y=y0;Y<y1;Y++){
+        if(rows[Y]>(xe-xs)*.55||!hit((Y*w+X)*4))continue;
+        if(rs<0||Y-last>3)rs=Y;
+        last=Y;re=Y;
+        if(bs<0||(re-rs)>(be-bs)){bs=rs;be=re;}
+      }
+      if(bs>=0&&be-bs>=1&&(be-bs)<(y1-y0)*.65){tp[X]=bs;bt[X]=be;lastX=X;n++;}
+    }
+    found=n>(xe-xs)*.08;
+  }
+
+  function collectSwings(w){
+    var win=Math.max(10,Math.floor(w/30)),rawHighs=[],rawLows=[];
+    for(var x=0;x<w;x++){
+      if(tp[x]<0&&bt[x]<0)continue;
+      var isHi=tp[x]>=0,isLo=bt[x]>=0;
+      for(var k=Math.max(0,x-win);k<=Math.min(w-1,x+win);k++){
+        if(k===x)continue;
+        if(isHi&&tp[k]>=0&&tp[k]<tp[x])isHi=false;
+        if(isLo&&bt[k]>=0&&bt[k]>bt[x])isLo=false;
+      }
+      if(isHi)rawHighs.push({x:x,y:tp[x]});
+      if(isLo)rawLows.push({x:x,y:bt[x]});
+    }
+    function thin(pts){
+      var o=[],minGap=Math.max(16,Math.floor(w/15));
+      for(var i=0;i<pts.length;i++){
+        if(!o.length||pts[i].x-o[o.length-1].x>=minGap)o.push(pts[i]);
+        else{var p=o[o.length-1];if(Math.abs(pts[i].y-p.y)>7)o[o.length-1]=pts[i];}
+      }
+      return o;
+    }
+    var highs=thin(rawHighs),lows=thin(rawLows);
+    if(highs.length>6)highs=highs.slice(highs.length-6);
+    if(lows.length>6)lows=lows.slice(lows.length-6);
+    return {highs:highs,lows:lows};
+  }
+
+  function trim(pts){
+    if(pts.length<5)return pts;
+    var n=pts.length,sx=0,sy=0,sxx=0,sxy=0,i;
+    for(i=0;i<n;i++){sx+=pts[i].x;sy+=pts[i].y;sxx+=pts[i].x*pts[i].x;sxy+=pts[i].x*pts[i].y;}
+    var den=n*sxx-sx*sx;if(Math.abs(den)<1e-6)return pts;
+    var m=(n*sxy-sx*sy)/den,b=(sy-m*sx)/n;
+    var res=pts.map(function(q){return Math.abs(q.y-(m*q.x+b));});
+    var med=res.slice().sort(function(a,c){return a-c;})[Math.floor(n/2)],lim=Math.max(lastH*.06,2.2*med);
+    var k=pts.filter(function(q,j){return res[j]<=lim;});
+    return k.length>=3?k:pts;
+  }
+
+  function fitLine(pts,mode,endCapX){
+    if(!pts||pts.length<2)return null;
+    pts=trim(pts);
+    var spanX=pts[pts.length-1].x-pts[0].x;if(spanX<35)return null;
+    var n=pts.length,sx=0,sy=0,sxx=0,sxy=0,i;
+    for(i=0;i<n;i++){sx+=pts[i].x;sy+=pts[i].y;sxx+=pts[i].x*pts[i].x;sxy+=pts[i].x*pts[i].y;}
+    var den=n*sxx-sx*sx;if(Math.abs(den)<1e-6)return null;
+    var m=(n*sxy-sx*sy)/den,b=(sy-m*sx)/n,off=0;
+    for(var j=0;j<n;j++){
+      var d=pts[j].y-(m*pts[j].x+b);
+      if(mode==='top'&&d<off)off=d;
+      if(mode==='bot'&&d>off)off=d;
+    }
+    b+=off*.5;
+    var x0=pts[0].x,x1=(typeof endCapX==='number'&&endCapX>pts[n-1].x)?endCapX:pts[n-1].x;
+    return {m:m,b:b,x0:x0,x1:x1,y0:m*x0+b,y1:m*x1+b};
+  }
+
+  function detectPatterns(){
+    var w=Math.max(tp.length,bt.length),sw=collectSwings(w),end=lastX>0?lastX:w-1;
+    var topLn=fitLine(sw.highs,'top',end),botLn=fitLine(sw.lows,'bot',end),cards=[],lines=[];
+    if(topLn)lines.push({x1:topLn.x0,y1:topLn.y0,x2:topLn.x1,y2:topLn.y1,color:'#F08A5D',width:2.5});
+    if(botLn)lines.push({x1:botLn.x0,y1:botLn.y0,x2:botLn.x1,y2:botLn.y1,color:'#3FC9A6',width:2.5});
+    if(topLn&&botLn){
+      var span=Math.max(40,Math.max(topLn.x1,botLn.x1)-Math.min(topLn.x0,botLn.x0));
+      var nT=((topLn.y1-topLn.y0)/span)*100,nB=((botLn.y1-botLn.y0)/span)*100;
+      var upTop=nT<-3.5,downTop=nT>3.5,upBot=nB<-3.5,downBot=nB>3.5;
+      var gap0=Math.max(8,Math.abs(botLn.y0-topLn.y0)),gap1=Math.max(4,Math.abs(botLn.y1-topLn.y1));
+      var converging=gap1<gap0*.82,parallel=Math.abs(nT-nB)<7.5&&!converging;
+      var xS=Math.min(topLn.x0,botLn.x0),xE=Math.max(topLn.x1,botLn.x1);
+      var mid0=(topLn.m*xS+topLn.b+botLn.m*xS+botLn.b)/2,mid1=(topLn.m*xE+topLn.b+botLn.m*xE+botLn.b)/2;
+      lines.push({x1:xS,y1:mid0,x2:xE,y2:mid1,color:'#6C8EEF',width:1.6,dash:'6 5'});
+      if(upTop&&upBot&&parallel)cards.push({dir:'up',badge:'Yükselen kanal',conf:78,desc:'Üst ve alt sınır çizgileri yukarı yönde paralel ilerliyor. Fiyat bu bandın içinde hareket ediyor.'});
+      else if(downTop&&downBot&&parallel)cards.push({dir:'down',badge:'Düşen kanal',conf:78,desc:'Fiyat alt ve üst çizgiler arasında aşağı eğimli bir kanalda hareket ediyor.'});
+      if(converging){
+        var sq=Math.min(22,Math.round((1-gap1/gap0)*32));
+        if(downTop&&upBot)cards.push({dir:'flat',badge:'Simetrik / daralan üçgen',conf:Math.min(85,62+sq),desc:'Üst çizgi aşağı, alt çizgi yukarı eğimli; fiyat daralan bir aralığa sıkışıyor. Yön, kırılımın hangi tarafa olacağına bağlı.'});
+        else if(!upTop&&!downTop&&upBot)cards.push({dir:'up',badge:'Yükselen üçgen',conf:Math.min(84,60+sq),desc:'Direnç bandı yataya yakın, dipler yukarı taşınıyor. Klasik yorumda yukarı yönlü eğilim olarak okunur.'});
+        else if(downTop&&!downBot)cards.push({dir:'down',badge:'Alçalan üçgen',conf:Math.min(84,60+sq),desc:'Tepeler aşağı çekilirken alt destek bandı yatay kalıyor. Klasik yorumda aşağı yönlü eğilim olarak okunur.'});
+        else if(upTop&&upBot)cards.push({dir:'up',badge:'Daralan yükselen kama / kanal',conf:Math.min(82,60+sq),desc:'Fiyat yukarı eğimli bir bant içinde sağa doğru daralıyor.'});
+        else if(downTop&&downBot)cards.push({dir:'down',badge:'Daralan düşen kama / kanal',conf:Math.min(82,60+sq),desc:'Fiyat aşağı eğimli bir bant içinde sağa doğru sıkışıyor.'});
+      }else if(parallel&&!upTop&&!downTop&&!upBot&&!downBot){
+        cards.push({dir:'flat',badge:'Yatay kanal / bant',conf:68,desc:'Fiyat yatay destek ve direnç bantları arasında dengeleniyor. Bant dışı kapanışlar yön belirler.'});
+      }
+    }
+    if(!cards.length)cards.push({dir:'flat',badge:'Net formasyon oluşmadı',conf:55,desc:'Fiyat yapısı tarandı ancak belirgin kanal ya da üçgen sıkışması görülmedi.'});
+    return {cards:cards,lines:lines};
+  }
+
+  function drawOverlay(w,h,lines){
+    ov.textContent='';ov.setAttribute('viewBox','0 0 '+w+' '+h);
+    if(!tl.checked)return;
+    var ns='http://www.w3.org/2000/svg';
+    lines.forEach(function(ln){
+      var e=document.createElementNS(ns,'line');
+      e.setAttribute('x1',ln.x1);e.setAttribute('y1',ln.y1);e.setAttribute('x2',ln.x2);e.setAttribute('y2',ln.y2);
+      e.setAttribute('stroke',ln.color||'#3FC9A6');e.setAttribute('stroke-width',ln.width||2.5);
+      if(ln.dash)e.setAttribute('stroke-dasharray',ln.dash);
+      e.setAttribute('stroke-linecap','round');
+      ov.appendChild(e);
+    });
+  }
+
+  function renderResults(res){
+    out.textContent='';
+    var box=document.createElement('div');box.className='summary-box';
+    var sum=document.createElement('p');sum.id='summary';
+    sum.textContent=res.cards.length+' olası formasyon ya da yapı tespit edildi.';
+    box.appendChild(sum);out.appendChild(box);
+    res.cards.forEach(function(c){
+      var card=document.createElement('div');card.className='card '+c.dir;
+      var top=document.createElement('div');top.className='top';
+      var name=document.createElement('span');name.className='name';name.textContent=c.badge;
+      var tag=document.createElement('span');tag.className='tag';tag.textContent='Uyum %'+c.conf;
+      top.appendChild(name);top.appendChild(tag);
+      var bar=document.createElement('div');bar.className='bar';
+      var fill=document.createElement
