@@ -84,7 +84,7 @@ button:focus-visible,.drop:focus-within{outline:3px solid var(--accent);outline-
       ov = document.getElementById('ov'),
       tl = document.getElementById('tl');
 
-  var blob = null, previewUrl = null, lastResult = null;
+  var blob = null, previewUrl = null, lastResult = null, loadSeq = 0;
 
   function getAnalysisDims(){
     var natW = prev.naturalWidth || 1;
@@ -96,20 +96,30 @@ button:focus-visible,.drop:focus-within{outline:3px solid var(--accent);outline-
     };
   }
 
-  function setPreviewSrc(srcObj){
-    if(previewUrl){
-      URL.revokeObjectURL(previewUrl);
-      previewUrl = null;
-    }
-    previewUrl = URL.createObjectURL(srcObj);
+  function applyPreview(srcObj, seq){
+    if(seq !== loadSeq) return;
+    var nextUrl = URL.createObjectURL(srcObj);
     prev.onload = function(){
+      if(seq !== loadSeq){
+        URL.revokeObjectURL(nextUrl);
+        return;
+      }
+      if(previewUrl && previewUrl !== nextUrl){
+        URL.revokeObjectURL(previewUrl);
+      }
+      previewUrl = nextUrl;
       go.disabled = false;
       status.textContent = 'Görsel hazır. "Formasyonları bul" butonuna bas.';
     };
     prev.onerror = function(){
+      if(seq !== loadSeq){
+        URL.revokeObjectURL(nextUrl);
+        return;
+      }
+      URL.revokeObjectURL(nextUrl);
       status.textContent = 'Görsel önizlemesi açılamadı.';
     };
-    prev.src = previewUrl;
+    prev.src = nextUrl;
     prev.style.display = 'block';
   }
 
@@ -156,20 +166,23 @@ button:focus-visible,.drop:focus-within{outline:3px solid var(--accent);outline-
       status.textContent = 'Lütfen geçerli bir görüntü dosyası seç.';
       return;
     }
+    var seq = ++loadSeq;
+    go.disabled = true;
     status.textContent = 'Görsel hazırlanıyor...';
     out.textContent = '';
     lastResult = null;
     while(ov.firstChild) ov.removeChild(ov.firstChild);
 
-    blob = f;
-    setPreviewSrc(f);
-
     shrink(f).then(function(b){
-      if(b && b.size > 0){
-        blob = b;
-        setPreviewSrc(b);
-      }
-    }).catch(function(){});
+      if(seq !== loadSeq) return;
+      var chosen = (b && b.size > 0) ? b : f;
+      blob = chosen;
+      applyPreview(chosen, seq);
+    }).catch(function(){
+      if(seq !== loadSeq) return;
+      blob = f;
+      applyPreview(f, seq);
+    });
   }
 
   function extractPastedImage(ev){
@@ -239,7 +252,6 @@ button:focus-visible,.drop:focus-within{outline:3px solid var(--accent);outline-
     lastX = -1;
     lastMidY = -1;
 
-    // Acik ve koyu temalarda zemin parazitini azaltmak icin renk kontrastina odaklan
     function hit(idx){
       var r = D[idx], g = D[idx + 1], b = D[idx + 2];
       var greenCandle = (g - r > 20 && g > 50 && Math.abs(g - b) < 42);
@@ -265,7 +277,6 @@ button:focus-visible,.drop:focus-within{outline:3px solid var(--accent);outline-
       for(Y = y0; Y < y1; Y++){
         if(hit((Y * w + X) * 4)) colHits++;
       }
-      // Yazi/menu/reklam gibi dikey yogun bloklari ele
       if(colHits > (y1 - y0) * 0.36) continue;
 
       var rs = -1, re = -1, bs = -1, be = -1, last = -9;
@@ -296,4 +307,19 @@ button:focus-visible,.drop:focus-within{outline:3px solid var(--accent);outline-
       var isHi = tp[x] >= 0, isLo = bt[x] >= 0;
       for(var k = Math.max(0, x - win); k <= Math.min(w - 1, x + win); k++){
         if(k === x) continue;
-        if(isHi && tp
+        if(isHi && tp[k] >= 0 && tp[k] < tp[x]) isHi = false;
+        if(isLo && bt[k] >= 0 && bt[k] > bt[x]) isLo = false;
+      }
+      if(isHi) rawHighs.push({ x: x, y: tp[x] });
+      if(isLo) rawLows.push({ x: x, y: bt[x] });
+    }
+
+    function thin(pts){
+      var outPts = [];
+      var minGap = Math.max(16, Math.floor(w / 15));
+      for(var i = 0; i < pts.length; i++){
+        if(!outPts.length || pts[i].x - outPts[outPts.length - 1].x >= minGap){
+          outPts.push(pts[i]);
+        } else {
+          var prevPt = outPts[outPts.length - 1];
+          if(Math.abs(pts[i].y - prevPt
