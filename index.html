@@ -149,7 +149,7 @@ button:focus-visible,.drop:focus-within{outline:3px solid var(--accent);outline-
     }
     if(cd.items){
       for(var i = 0; i < cd.items.length; i++){
-        var it = cd.items[i];
+        var it = cd.items[i]
         if(it.kind === 'file' && /^image\//.test(it.type || '')){
           var fl = it.getAsFile();
           if(fl) return fl;
