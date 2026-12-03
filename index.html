@@ -10,15 +10,18 @@
 html{scroll-padding-top:env(safe-area-inset-top,0px);color-scheme:dark}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Segoe UI',Roboto,Helvetica,Arial,sans-serif;line-height:1.5;background-image:radial-gradient(circle at 50% -10%,rgba(59,130,246,.12),transparent 50%),linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:auto,28px 28px,28px 28px;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
-main{max-width:640px;margin:0 auto;padding:24px 16px 56px}
+main{max-width:640px;margin:0 auto;padding:20px 16px 56px}
+.topbar{display:flex;justify-content:flex-end;align-items:center;margin-bottom:8px}
+.x-handle{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:999px;background:var(--surface);border:1px solid var(--line);color:#CBD5E1;text-decoration:none;font-size:.84rem;font-weight:600;transition:border-color .15s ease,color .15s ease}
+.x-handle:hover{border-color:var(--accent);color:var(--ink)}
 h1{font-size:clamp(1.75rem,6.5vw,2.45rem);line-height:1.12;font-weight:800;letter-spacing:-.025em;margin:0 0 8px}
 .lead{color:var(--muted);margin:0 0 20px;max-width:50ch;font-size:.96rem}
-.drop{border:1.5px dashed #334155;background:var(--surface);border-radius:16px;padding:20px 18px;text-align:center;transition:border-color .15s ease,background .15s ease}
+.drop{border:1.5px dashed #334155;background:var(--surface);border-radius:16px;padding:24px 18px;text-align:center;transition:border-color .15s ease,background .15s ease}
 .drop.over{border-color:var(--accent);background:var(--surface-2)}
-.drop strong{display:block;font-size:1.02rem;font-weight:700;margin-bottom:4px;color:var(--ink)}
-.drop span{display:block;color:var(--muted);font-size:.88rem;margin-bottom:14px}
+.drop strong{display:block;font-size:clamp(1.22rem,4.5vw,1.45rem);font-weight:800;letter-spacing:-.02em;margin-bottom:6px;color:var(--ink)}
+.drop span{display:block;color:var(--muted);font-size:.9rem;margin-bottom:16px}
 .quick-row{display:flex;justify-content:center;gap:10px;flex-wrap:wrap}
-#pick{background:var(--surface-2);color:var(--ink);border:1px solid #2E3C54;padding:10px 18px;font-size:.92rem;font-weight:600}
+#pick{background:var(--surface-2);color:var(--ink);border:1px solid #2E3C54;padding:11px 20px;font-size:.94rem;font-weight:600}
 #pick:hover{border-color:var(--accent);background:#1E293B}
 #file{position:fixed;left:-9999px;width:1px;height:1px;opacity:0}
 .stage{position:relative;margin-top:14px;line-height:0}
@@ -49,6 +52,9 @@ button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 </head>
 <body>
 <main>
+  <div class="topbar">
+    <a class="x-handle" href="https://x.com/BISTGunluk" target="_blank" rel="noopener noreferrer">@BISTGunluk</a>
+  </div>
   <h1>Grafiği at, formasyonu gör.</h1>
   <p class="lead">Günlük grafiğin ekran görüntüsünü yükle. Grafikte görünen formasyonları uyum oranıyla listeleyelim. Analiz bu sayfada yapılır, yapay zekâ gerekmez.</p>
   <div class="drop" id="drop">
@@ -96,44 +102,4 @@ button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
       prev.onload=function(){
         if(seq!==loadSeq) return;
         go.disabled=false;
-        setSt('Yüklendi ('+prev.naturalWidth+'×'+prev.naturalHeight+'). "Formasyonları bul"a bas.');
-      };
-      prev.onerror=function(){
-        if(seq!==loadSeq) return;
-        go.disabled=true;
-        setSt('Görsel önizlemesi açılamadı. Başka bir PNG/JPG dene.');
-      };
-      if(isBlobUrl){
-        revokeObj();
-        objectUrl=srcStr;
-      } else {
-        revokeObj();
-      }
-      prev.src=srcStr;
-      prev.style.display='block';
-    }
-
-    if(typeof FileReader==='function'){
-      var fr=new FileReader();
-      fr.onload=function(){
-        if(seq===loadSeq && fr.result) finishWithSrc(fr.result,false);
-      };
-      fr.onerror=function(){
-        if(seq===loadSeq && typeof URL!=='undefined' && URL.createObjectURL){
-          finishWithSrc(URL.createObjectURL(f),true);
-        }
-      };
-      try{
-        fr.readAsDataURL(f);
-      }catch(e){
-        if(typeof URL!=='undefined' && URL.createObjectURL) finishWithSrc(URL.createObjectURL(f),true);
-        else setSt('Dosya okunamadı: '+e.message);
-      }
-    } else if(typeof URL!=='undefined' && URL.createObjectURL){
-      finishWithSrc(URL.createObjectURL(f),true);
-    }
-  }
-
-  pick.addEventListener('click',function(){
-    if(!fileEl) return;
-    setSt('Dos
+        setSt('Yüklendi ('+prev.naturalWidth+'×'+prev.naturalHeight
