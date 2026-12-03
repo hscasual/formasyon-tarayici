@@ -10,7 +10,7 @@
 html{scroll-padding-top:env(safe-area-inset-top,0px);color-scheme:dark}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Segoe UI',Roboto,Helvetica,Arial,sans-serif;line-height:1.5;background-image:radial-gradient(circle at 50% -10%,rgba(59,130,246,.12),transparent 50%),linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:auto,28px 28px,28px 28px;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
-main{max-width:640px;margin:0 auto;padding:24px 16px 40px}
+main{max-width:640px;margin:0 auto;padding:24px 16px 56px}
 h1{font-size:clamp(1.75rem,6.5vw,2.45rem);line-height:1.12;font-weight:800;letter-spacing:-.025em;margin:0 0 8px}
 .lead{color:var(--muted);margin:0 0 20px;max-width:50ch;font-size:.96rem}
 .drop{border:1.5px dashed #334155;background:var(--surface);border-radius:16px;padding:24px 18px;text-align:center;transition:border-color .15s ease,background .15s ease}
@@ -44,9 +44,9 @@ button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 .card p{margin:8px 0 0;color:#CBD5E1;font-size:.92rem}
 .summary-box{background:var(--surface-2);border:1px solid #2B3952;border-radius:14px;padding:13px 16px;margin-top:18px}
 #summary{margin:0;font-size:.96rem;font-weight:600;color:var(--ink)}
-.note{margin-top:24px;font-size:.84rem;color:var(--muted);border-top:1px solid var(--line);padding-top:14px}
+.note{margin-top:28px;font-size:.84rem;color:var(--muted);border-top:1px solid var(--line);padding-top:14px}
 .bottom-links{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:16px}
-.social-link{display:inline-flex;align-items:center;gap:7px;padding:8px 13px;border-radius:999px;background:var(--surface);border:1px solid var(--line);color:#CBD5E1;text-decoration:none;font-size:.84rem;font-weight:600}
+.social-link{display:inline-flex;align-items:center;gap:7px;padding:7px 12px;border-radius:999px;background:var(--surface);border:1px solid var(--line);color:#CBD5E1;text-decoration:none;font-size:.84rem;font-weight:600}
 .social-link:hover{border-color:var(--accent);color:var(--ink)}
 .social-link svg{width:14px;height:14px;fill:currentColor;flex:0 0 auto}
 </style>
@@ -70,11 +70,11 @@ button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
   <div id="out"></div>
   <p class="note">Bu araç kurallara dayalı formasyon tespiti yapar, yatırım tavsiyesi vermez. “Uyum”, kuralların ne kadar tam sağlandığını gösterir, bir gerçekleşme olasılığı değildir. Kararlarını kendi araştırmana göre ver.</p>
   <div class="bottom-links">
-    <a class="social-link" href="https://t.me/bistgunlug" target="_blank" rel="noopener noreferrer" aria-label="Telegram @bistgunlug">
+    <a class="social-link" href="https://t.me/bistgunlug" target="_blank" rel="noopener noreferrer" aria-label="Telegram kanalımız @bistgunlug">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21.944 4.507a1.5 1.5 0 0 0-1.64-.245L2.78 11.025a1.5 1.5 0 0 0 .125 2.83l4.15 1.335 1.57 5.023a1.5 1.5 0 0 0 2.536.605l2.31-2.385 4.41 3.24a1.5 1.5 0 0 0 2.37-.94l2.22-13.5a1.5 1.5 0 0 0-.527-1.796zM9.8 14.32l8.14-7.35-6.52 8.76-.24 3.43-1.38-4.84z"/></svg>
       <span>@bistgunlug</span>
     </a>
-    <a class="social-link" href="https://x.com/BISTGunluk" target="_blank" rel="noopener noreferrer" aria-label="X @BISTGunluk">
+    <a class="social-link" href="https://x.com/BISTGunluk" target="_blank" rel="noopener noreferrer" aria-label="X üzerinde @BISTGunluk">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>
       <span>@BISTGunluk</span>
     </a>
@@ -83,128 +83,4 @@ button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 <script>
 (function(){
   var fileEl=document.getElementById('file'),pick=document.getElementById('pick'),drop=document.getElementById('drop'),
-      prev=document.getElementById('preview'),go=document.getElementById('go'),status=document.getElementById('status'),
-      out=document.getElementById('out'),ov=document.getElementById('ov'),tl=document.getElementById('tl');
-  var lastResult=null,lastW=0,lastH=0,loadSeq=0,objectUrl=null;
-
-  function setSt(msg){ if(status) status.textContent=msg; }
-  window.addEventListener('error',function(e){ setSt('Sayfa hatası: '+(e&&e.message?e.message:'bilinmeyen')); });
-
-  function revokeObj(){
-    if(objectUrl && typeof URL!=='undefined' && URL.revokeObjectURL){
-      try{ URL.revokeObjectURL(objectUrl); }catch(e){}
-      objectUrl=null;
-    }
-  }
-
-  function applyImage(f, via){
-    if(!f){ setSt('Dosya alınamadı ('+via+').'); return; }
-    var seq=++loadSeq;
-    out.textContent=''; lastResult=null; ov.textContent=''; go.disabled=true;
-    setSt('Okunuyor ('+via+'): '+(f.name||'görsel')+'…');
-
-    var applied=false;
-    function finishWithSrc(srcStr, isBlobUrl){
-      if(seq!==loadSeq || !srcStr || applied) return;
-      applied=true;
-      prev.onload=function(){
-        if(seq!==loadSeq) return;
-        go.disabled=false;
-        setSt('Yüklendi ('+prev.naturalWidth+'×'+prev.naturalHeight+'). "Formasyonları bul"a bas.');
-      };
-      prev.onerror=function(){
-        if(seq!==loadSeq) return;
-        go.disabled=true;
-        setSt('Görsel önizlemesi açılamadı. Başka bir PNG/JPG dene.');
-      };
-      if(isBlobUrl){
-        revokeObj();
-        objectUrl=srcStr;
-      } else {
-        revokeObj();
-      }
-      prev.src=srcStr;
-      prev.style.display='block';
-    }
-
-    if(typeof FileReader==='function'){
-      var fr=new FileReader();
-      fr.onload=function(){
-        if(seq===loadSeq && fr.result) finishWithSrc(fr.result,false);
-      };
-      fr.onerror=function(){
-        if(seq===loadSeq && typeof URL!=='undefined' && URL.createObjectURL){
-          finishWithSrc(URL.createObjectURL(f),true);
-        }
-      };
-      try{
-        fr.readAsDataURL(f);
-      }catch(e){
-        if(typeof URL!=='undefined' && URL.createObjectURL) finishWithSrc(URL.createObjectURL(f),true);
-        else setSt('Dosya okunamadı: '+e.message);
-      }
-    } else if(typeof URL!=='undefined' && URL.createObjectURL){
-      finishWithSrc(URL.createObjectURL(f),true);
-    }
-  }
-
-  pick.addEventListener('click',function(){
-    if(!fileEl) return;
-    setSt('Dosya penceresi açılıyor…');
-    fileEl.click();
-  });
-
-  function onFileSelected(){
-    if(!fileEl || !fileEl.files || !fileEl.files.length) return;
-    var chosen=fileEl.files[0];
-    applyImage(chosen,'dosya');
-    setTimeout(function(){
-      try{ fileEl.value=''; }catch(e){}
-    },0);
-  }
-  fileEl.addEventListener('change',onFileSelected);
-
-  ['dragenter','dragover'].forEach(function(evName){
-    drop.addEventListener(evName,function(ev){
-      ev.preventDefault();
-      if(ev.dataTransfer) ev.dataTransfer.dropEffect='copy';
-      drop.classList.add('over');
-    });
-  });
-  ['dragleave','drop'].forEach(function(evName){
-    drop.addEventListener(evName,function(ev){
-      ev.preventDefault();
-      drop.classList.remove('over');
-    });
-  });
-  drop.addEventListener('drop',function(ev){
-    var f=ev.dataTransfer&&ev.dataTransfer.files&&ev.dataTransfer.files[0];
-    if(f) applyImage(f,'sürükle-bırak');
-  });
-  window.addEventListener('paste',function(ev){
-    var cd=ev.clipboardData||window.clipboardData; if(!cd) return;
-    var f=null;
-    if(cd.files&&cd.files.length) f=cd.files[0];
-    else if(cd.items){
-      for(var i=0;i<cd.items.length;i++){
-        if(cd.items[i]&&cd.items[i].kind==='file'){ f=cd.items[i].getAsFile(); break; }
-      }
-    }
-    if(f){ ev.preventDefault(); applyImage(f,'yapıştır'); }
-  });
-
-  var tp=[],bt=[],found=false,lastX=-1;
-
-  function scan(w,h){
-    var c=document.createElement('canvas');c.width=w;c.height=h;
-    var cx=c.getContext('2d',{willReadFrequently:true});
-    if(!cx){found=false;return;}
-    cx.drawImage(prev,0,0,w,h);
-    var D=cx.getImageData(0,0,w,h).data;
-    var xs=Math.floor(w*.07),xe=Math.floor(w*.88),y0=Math.floor(h*.16),y1=Math.floor(h*.85),n=0,X,Y;
-    lastX=-1;
-    var lum=0,cnt=0;
-    for(var q=0;q<D.length;q+=4*37){lum+=(D[q]+D[q+1]+D[q+2])/3;cnt++;}
-    var dark=(lum/cnt)<120;
-    function hit(idx){
-      var r=D[idx],g=D[idx+1],b=D
+      prev=document.getElementById('preview'),
