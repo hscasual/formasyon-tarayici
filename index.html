@@ -15,12 +15,12 @@ h1{font-size:clamp(1.75rem,6.5vw,2.45rem);line-height:1.12;font-weight:800;lette
 .lead{color:var(--muted);margin:0 0 20px;max-width:50ch;font-size:.96rem}
 .drop{border:1.5px dashed #334155;background:var(--surface);border-radius:16px;padding:24px 18px;text-align:center;transition:border-color .15s ease,background .15s ease}
 .drop.over{border-color:var(--accent);background:var(--surface-2)}
-.drop strong{display:block;font-size:clamp(1.22rem,4.5vw,1.45rem);font-weight:800;letter-spacing:-.02em;margin-bottom:6px;color:var(--ink)}
+.drop strong{display:block;font-size:clamp(1.28rem,4.8vw,1.55rem);font-weight:800;letter-spacing:-.02em;margin-bottom:6px;color:var(--ink)}
 .drop span{display:block;color:var(--muted);font-size:.9rem;margin-bottom:16px}
 .quick-row{display:flex;justify-content:center;gap:10px;flex-wrap:wrap}
 #pick{background:var(--surface-2);color:var(--ink);border:1px solid #2E3C54;padding:11px 20px;font-size:.94rem;font-weight:600}
 #pick:hover{border-color:var(--accent);background:#1E293B}
-#file{position:fixed;left:-9999px;width:1px;height:1px;opacity:0}
+#file{display:none}
 .stage{position:relative;margin-top:14px;line-height:0}
 #preview{display:none;width:100%;height:auto;border-radius:14px;border:1px solid var(--line);background:var(--surface)}
 #ov{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;border-radius:14px}
@@ -100,54 +100,56 @@ button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
     }
   }
 
+  function bindPreview(seq, isBlobUrl, srcStr){
+    prev.onload=function(){
+      if(seq!==loadSeq) return;
+      go.disabled=false;
+      setSt('Yüklendi ('+prev.naturalWidth+'×'+prev.naturalHeight+'). "Formasyonları bul"a bas.');
+    };
+    prev.onerror=function(){
+      if(seq!==loadSeq) return;
+      go.disabled=true;
+      setSt('Görsel önizlemesi açılamadı. Başka bir PNG/JPG dene.');
+    };
+    if(isBlobUrl){
+      revokeObj();
+      objectUrl=srcStr;
+    } else {
+      revokeObj();
+    }
+    prev.style.display='block';
+    prev.src=srcStr;
+  }
+
   function applyImage(f, via){
     if(!f){ setSt('Dosya alınamadı ('+via+').'); return; }
     var seq=++loadSeq;
     out.textContent=''; lastResult=null; ov.textContent=''; go.disabled=true;
     setSt('Okunuyor ('+via+'): '+(f.name||'görsel')+'…');
 
-    var applied=false;
-    function finishWithSrc(srcStr, isBlobUrl){
-      if(seq!==loadSeq || !srcStr || applied) return;
-      applied=true;
-      prev.onload=function(){
-        if(seq!==loadSeq) return;
-        go.disabled=false;
-        setSt('Yüklendi ('+prev.naturalWidth+'×'+prev.naturalHeight+'). "Formasyonları bul"a bas.');
-      };
-      prev.onerror=function(){
-        if(seq!==loadSeq) return;
-        go.disabled=true;
-        setSt('Görsel önizlemesi açılamadı. Başka bir PNG/JPG dene.');
-      };
-      if(isBlobUrl){
-        revokeObj();
-        objectUrl=srcStr;
-      } else {
-        revokeObj();
-      }
-      prev.src=srcStr;
-      prev.style.display='block';
+    if(typeof URL!=='undefined' && typeof URL.createObjectURL==='function'){
+      try{
+        var url=URL.createObjectURL(f);
+        if(url){
+          bindPreview(seq, true, url);
+          return;
+        }
+      }catch(e){}
     }
 
     if(typeof FileReader==='function'){
       var fr=new FileReader();
       fr.onload=function(){
-        if(seq===loadSeq && fr.result) finishWithSrc(fr.result,false);
+        if(seq===loadSeq && fr.result) bindPreview(seq, false, fr.result);
       };
       fr.onerror=function(){
-        if(seq===loadSeq && typeof URL!=='undefined' && URL.createObjectURL){
-          finishWithSrc(URL.createObjectURL(f),true);
-        }
+        if(seq===loadSeq) setSt('Görsel okunamadı ('+via+').');
       };
       try{
         fr.readAsDataURL(f);
       }catch(e){
-        if(typeof URL!=='undefined' && URL.createObjectURL) finishWithSrc(URL.createObjectURL(f),true);
-        else setSt('Dosya okunamadı: '+e.message);
+        setSt('Dosya okunamadı: '+e.message);
       }
-    } else if(typeof URL!=='undefined' && URL.createObjectURL){
-      finishWithSrc(URL.createObjectURL(f),true);
     }
   }
 
@@ -161,9 +163,7 @@ button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
     if(!fileEl || !fileEl.files || !fileEl.files.length) return;
     var chosen=fileEl.files[0];
     applyImage(chosen,'dosya');
-    setTimeout(function(){
-      try{ fileEl.value=''; }catch(e){}
-    },0);
+    fileEl.value='';
   }
   fileEl.addEventListener('change',onFileSelected);
 
@@ -353,30 +353,4 @@ button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
     res.cards.forEach(function(c){
       var card=document.createElement('div');card.className='card '+c.dir;
       var top=document.createElement('div');top.className='top';
-      var name=document.createElement('span');name.className='name';name.textContent=c.badge;
-      var tag=document.createElement('span');tag.className='tag';tag.textContent='Uyum %'+c.conf;
-      top.appendChild(name);top.appendChild(tag);
-      var bar=document.createElement('div');bar.className='bar';
-      var fill=document.createElement('i');fill.style.width=c.conf+'%';bar.appendChild(fill);
-      var p=document.createElement('p');p.textContent=c.desc;
-      card.appendChild(top);card.appendChild(bar);card.appendChild(p);
-      out.appendChild(card);
-    });
-  }
-
-  function analyze(){
-    if(!prev.naturalWidth||!prev.naturalHeight){setSt('Önce bir grafik görseli yükle.');return;}
-    var w=Math.min(900,prev.naturalWidth),h=Math.max(1,Math.round(w*prev.naturalHeight/prev.naturalWidth));
-    lastW=w;lastH=h;
-    scan(w,h);
-    if(!found){lastResult=null;ov.textContent='';out.textContent='';setSt('Grafikte yeterli mum ya da çizgi verisi okunamadı. Menü ve reklamlar olmadan, grafik net görünecek şekilde ekran görüntüsü al.');return;}
-    lastResult=detectPatterns();
-    drawOverlay(w,h,lastResult.lines);renderResults(lastResult);
-    setSt('Analiz ve çizim tamamlandı.');
-  }
-  tl.addEventListener('change',function(){if(lastResult&&found)drawOverlay(lastW,lastH,lastResult.lines);});
-  go.addEventListener('click',analyze);
-})();
-</script>
-</body>
-</html>
+      var name=document.createElement('span');name.className='name';name.text
