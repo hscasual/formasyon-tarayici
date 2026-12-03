@@ -10,10 +10,7 @@
 html{scroll-padding-top:env(safe-area-inset-top,0px);color-scheme:dark}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Segoe UI',Roboto,Helvetica,Arial,sans-serif;line-height:1.5;background-image:radial-gradient(circle at 50% -10%,rgba(59,130,246,.12),transparent 50%),linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:auto,28px 28px,28px 28px;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
-main{max-width:640px;margin:0 auto;padding:20px 16px 56px}
-.topbar{display:flex;justify-content:flex-end;align-items:center;margin-bottom:8px}
-.x-handle{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:999px;background:var(--surface);border:1px solid var(--line);color:#CBD5E1;text-decoration:none;font-size:.84rem;font-weight:600;transition:border-color .15s ease,color .15s ease}
-.x-handle:hover{border-color:var(--accent);color:var(--ink)}
+main{max-width:640px;margin:0 auto;padding:24px 16px 56px}
 h1{font-size:clamp(1.75rem,6.5vw,2.45rem);line-height:1.12;font-weight:800;letter-spacing:-.025em;margin:0 0 8px}
 .lead{color:var(--muted);margin:0 0 20px;max-width:50ch;font-size:.96rem}
 .drop{border:1.5px dashed #334155;background:var(--surface);border-radius:16px;padding:24px 18px;text-align:center;transition:border-color .15s ease,background .15s ease}
@@ -47,14 +44,16 @@ button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 .card p{margin:8px 0 0;color:#CBD5E1;font-size:.92rem}
 .summary-box{background:var(--surface-2);border:1px solid #2B3952;border-radius:14px;padding:13px 16px;margin-top:18px}
 #summary{margin:0;font-size:.96rem;font-weight:600;color:var(--ink)}
-.note{margin-top:28px;font-size:.84rem;color:var(--muted);border-top:1px solid var(--line);padding-top:14px}
+.footer-bar{margin-top:28px;padding-top:14px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:14px}
+.note{margin:0;font-size:.84rem;color:var(--muted)}
+.footer-bottom{display:flex;justify-content:flex-end}
+.x-link{display:inline-flex;align-items:center;gap:7px;padding:7px 12px;border-radius:999px;background:var(--surface);border:1px solid var(--line);color:#CBD5E1;text-decoration:none;font-size:.84rem;font-weight:600;transition:border-color .15s ease,color .15s ease}
+.x-link:hover{border-color:var(--accent);color:var(--ink)}
+.x-link svg{width:14px;height:14px;fill:currentColor;flex:0 0 auto}
 </style>
 </head>
 <body>
 <main>
-  <div class="topbar">
-    <a class="x-handle" href="https://x.com/BISTGunluk" target="_blank" rel="noopener noreferrer">@BISTGunluk</a>
-  </div>
   <h1>Grafiği at, formasyonu gör.</h1>
   <p class="lead">Günlük grafiğin ekran görüntüsünü yükle. Grafikte görünen formasyonları uyum oranıyla listeleyelim. Analiz bu sayfada yapılır, yapay zekâ gerekmez.</p>
   <div class="drop" id="drop">
@@ -70,36 +69,17 @@ button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
   <button type="button" id="go" disabled>Formasyonları bul</button>
   <p id="status" role="status">Sayfa hazır — dosya seçebilir veya görsel yapıştırabilirsin.</p>
   <div id="out"></div>
-  <p class="note">Bu araç kurallara dayalı formasyon tespiti yapar, yatırım tavsiyesi vermez. “Uyum”, kuralların ne kadar tam sağlandığını gösterir, bir gerçekleşme olasılığı değildir. Kararlarını kendi araştırmana göre ver.</p>
+  <div class="footer-bar">
+    <p class="note">Bu araç kurallara dayalı formasyon tespiti yapar, yatırım tavsiyesi vermez. “Uyum”, kuralların ne kadar tam sağlandığını gösterir, bir gerçekleşme olasılığı değildir. Kararlarını kendi araştırmana göre ver.</p>
+    <div class="footer-bottom">
+      <a class="x-link" href="https://x.com/BISTGunluk" target="_blank" rel="noopener noreferrer" aria-label="X üzerinde @BISTGunluk">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>
+        <span>@BISTGunluk</span>
+      </a>
+    </div>
+  </div>
 </main>
 <script>
 (function(){
   var fileEl=document.getElementById('file'),pick=document.getElementById('pick'),drop=document.getElementById('drop'),
-      prev=document.getElementById('preview'),go=document.getElementById('go'),status=document.getElementById('status'),
-      out=document.getElementById('out'),ov=document.getElementById('ov'),tl=document.getElementById('tl');
-  var lastResult=null,lastW=0,lastH=0,loadSeq=0,objectUrl=null;
-
-  function setSt(msg){ if(status) status.textContent=msg; }
-  window.addEventListener('error',function(e){ setSt('Sayfa hatası: '+(e&&e.message?e.message:'bilinmeyen')); });
-
-  function revokeObj(){
-    if(objectUrl && typeof URL!=='undefined' && URL.revokeObjectURL){
-      try{ URL.revokeObjectURL(objectUrl); }catch(e){}
-      objectUrl=null;
-    }
-  }
-
-  function applyImage(f, via){
-    if(!f){ setSt('Dosya alınamadı ('+via+').'); return; }
-    var seq=++loadSeq;
-    out.textContent=''; lastResult=null; ov.textContent=''; go.disabled=true;
-    setSt('Okunuyor ('+via+'): '+(f.name||'görsel')+'…');
-
-    var applied=false;
-    function finishWithSrc(srcStr, isBlobUrl){
-      if(seq!==loadSeq || !srcStr || applied) return;
-      applied=true;
-      prev.onload=function(){
-        if(seq!==loadSeq) return;
-        go.disabled=false;
-        setSt('Yüklendi ('+prev.naturalWidth+'×'+prev.naturalHeight
+      prev=document.get
