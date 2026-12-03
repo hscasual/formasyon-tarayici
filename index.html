@@ -20,7 +20,7 @@ h1{font-size:clamp(1.75rem,6.5vw,2.45rem);line-height:1.12;font-weight:800;lette
 .quick-row{display:flex;justify-content:center;gap:10px;flex-wrap:wrap}
 #pick{background:var(--surface-2);color:var(--ink);border:1px solid #2E3C54;padding:11px 20px;font-size:.94rem;font-weight:600}
 #pick:hover{border-color:var(--accent);background:#1E293B}
-#file{position:fixed;left:-9999px;width:1px;height:1px;opacity:0}
+#file{display:none}
 .stage{position:relative;margin-top:14px;line-height:0}
 #preview{display:none;width:100%;height:auto;border-radius:14px;border:1px solid var(--line);background:var(--surface)}
 #ov{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;border-radius:14px}
@@ -82,4 +82,96 @@ button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 </main>
 <script>
 (function(){
-  var fileEl=
+  var fileEl=document.getElementById('file'),pick=document.getElementById('pick'),drop=document.getElementById('drop'),
+      prev=document.getElementById('preview'),go=document.getElementById('go'),status=document.getElementById('status'),
+      out=document.getElementById('out'),ov=document.getElementById('ov'),tl=document.getElementById('tl');
+  var lastResult=null,lastW=0,lastH=0,loadSeq=0,objectUrl=null;
+
+  function setSt(msg){ if(status) status.textContent=msg; }
+  window.addEventListener('error',function(e){ setSt('Sayfa hatası: '+(e&&e.message?e.message:'bilinmeyen')); });
+
+  function revokeObj(){
+    if(objectUrl && typeof URL!=='undefined' && URL.revokeObjectURL){
+      try{ URL.revokeObjectURL(objectUrl); }catch(e){}
+      objectUrl=null;
+    }
+  }
+
+  function loadImageUrl(srcStr, isBlob, seq, label){
+    if(seq!==loadSeq || !srcStr) return;
+    var done=false;
+    prev.onload=function(){
+      if(seq!==loadSeq || done) return;
+      done=true;
+      go.disabled=false;
+      setSt('Yüklendi ('+prev.naturalWidth+'×'+prev.naturalHeight+'). "Formasyonları bul"a bas.');
+    };
+    prev.onerror=function(){
+      if(seq!==loadSeq || done) return;
+      done=true;
+      go.disabled=true;
+      setSt('Görsel açılamadı ('+label+'). Başka bir PNG/JPG görsel dene.');
+    };
+    if(isBlob){
+      revokeObj();
+      objectUrl=srcStr;
+    } else {
+      revokeObj();
+    }
+    prev.style.display='block';
+    prev.src=srcStr;
+  }
+
+  function applyImage(f, via){
+    if(!f){ setSt('Dosya alınamadı ('+via+').'); return; }
+    var seq=++loadSeq;
+    out.textContent=''; lastResult=null; ov.textContent=''; go.disabled=true;
+    setSt('Yükleniyor ('+via+'): '+(f.name||'görsel')+'…');
+
+    if(typeof URL!=='undefined' && typeof URL.createObjectURL==='function'){
+      try{
+        var bUrl=URL.createObjectURL(f);
+        if(bUrl){
+          loadImageUrl(bUrl, true, seq, via);
+          return;
+        }
+      }catch(e){}
+    }
+
+    if(typeof FileReader==='function'){
+      var fr=new FileReader();
+      fr.onload=function(){
+        if(seq===loadSeq && fr.result) loadImageUrl(fr.result, false, seq, via);
+      };
+      fr.onerror=function(){
+        if(seq===loadSeq) setSt('Görsel okunamadı ('+via+').');
+      };
+      try{
+        fr.readAsDataURL(f);
+      }catch(e){
+        setSt('Dosya okuma hatası: '+e.message);
+      }
+    } else {
+      setSt('Tarayıcı dosya okumasını desteklemiyor.');
+    }
+  }
+
+  pick.addEventListener('click',function(){
+    if(!fileEl) return;
+    setSt('Galeri / dosya seçici açılıyor…');
+    fileEl.click();
+  });
+
+  fileEl.addEventListener('change',function(){
+    if(!fileEl.files || !fileEl.files.length){
+      setSt('Dosya seçilmedi.');
+      return;
+    }
+    var chosen=fileEl.files[0];
+    applyImage(chosen,'dosya');
+    setTimeout(function(){
+      try{ fileEl.value=''; }catch(e){}
+    },50);
+  });
+
+  ['dragenter','dragover
