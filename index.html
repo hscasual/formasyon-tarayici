@@ -181,20 +181,13 @@ roiCanvas=document.getElementById('roiCanvas'),status=document.getElementById('s
 out=document.getElementById('out'),ov=document.getElementById('ov'),
 tl=document.getElementById('tl'),proj=document.getElementById('proj'),legend=document.getElementById('legend');
 
-var lastResult=null,lastW=0,lastH=0,loadSeq=0,objectUrl=null;
+var lastResult=null,lastW=0,lastH=0,loadSeq=0,activeBlobUrl=null;
 var roiBox=null,roiSelecting=false,roiStart=null,roiCurrent=null;
 var tp=[],bt=[],found=false,lastX=-1;
 var scanBounds={xs:0,xe:0,y0:0,y1:0};
 
 function setSt(msg){ if(status) status.textContent=msg; }
 window.addEventListener('error',function(e){ setSt('Sayfa hatası: '+(e&&e.message?e.message:'bilinmeyen')); });
-
-function revokeObj(){
-if(objectUrl && typeof URL!=='undefined' && URL.revokeObjectURL){
-try{ URL.revokeObjectURL(objectUrl); }catch(e){}
-objectUrl=null;
-}
-}
 
 function clearAnalysisUI(){
 out.textContent='';
@@ -221,66 +214,59 @@ exitRoiMode();
 go.disabled=true;
 roiBtn.disabled=true;
 resetRoiBtn.disabled=true;
-setSt('Okunuyor ('+via+'): '+(f.name||'görsel')+'…');
+setSt('Yükleniyor ('+via+'): '+(f.name||'görsel')+'…');
 
-var applied=false;
-function finishWithSrc(srcStr, isBlobUrl){
-if(seq!==loadSeq || !srcStr || applied) return;
-applied=true;
-prev.onload=function(){
+function onReady(){
 if(seq!==loadSeq) return;
+if(!prev.naturalWidth || !prev.naturalHeight){
+go.disabled=true;
+setSt('Görsel boyutları okunamadı.');
+return;
+}
+prev.style.display='block';
 go.disabled=false;
 roiBtn.disabled=false;
 resetRoiBtn.disabled=true;
 setSt('Yüklendi ('+prev.naturalWidth+'×'+prev.naturalHeight+'). "Formasyonları bul"a bas.');
-};
-prev.onerror=function(){
-if(seq!==loadSeq) return;
-go.disabled=true;
-setSt('Görsel önizlemesi açılamadı. Başka bir PNG/JPG dene.');
-};
-if(isBlobUrl){ revokeObj(); objectUrl=srcStr; }
-else{ revokeObj(); }
-prev.src=srcStr;
-prev.style.display='block';
 }
 
-if(typeof FileReader==='function'){
+function onFail(){
+if(seq!==loadSeq) return;
+go.disabled=true;
+setSt('Görsel açılamadı. Başka bir PNG/JPG dene.');
+}
+
+prev.onload=onReady;
+prev.onerror=onFail;
+
+if(typeof URL!=='undefined' && URL.createObjectURL){
+var nextBlob=URL.createObjectURL(f);
+prev.src=nextBlob;
+if(activeBlobUrl && typeof URL.revokeObjectURL==='function'){
+try{ URL.revokeObjectURL(activeBlobUrl); }catch(e){}
+}
+activeBlobUrl=nextBlob;
+} else if(typeof FileReader==='function'){
 var fr=new FileReader();
-fr.onload=function(){
-if(seq===loadSeq && fr.result) finishWithSrc(fr.result,false);
-};
-fr.onerror=function(){
-if(seq===loadSeq && typeof URL!=='undefined' && URL.createObjectURL){
-finishWithSrc(URL.createObjectURL(f),true);
-}
-};
-try{
+fr.onload=function(){ if(seq===loadSeq && fr.result) prev.src=fr.result; };
+fr.onerror=onFail;
 fr.readAsDataURL(f);
-}catch(e){
-if(typeof URL!=='undefined' && URL.createObjectURL) finishWithSrc(URL.createObjectURL(f),true);
-else setSt('Dosya okunamadı: '+e.message);
-}
-} else if(typeof URL!=='undefined' && URL.createObjectURL){
-finishWithSrc(URL.createObjectURL(f),true);
+} else {
+onFail();
 }
 }
 
 pick.addEventListener('click',function(){
 if(!fileEl) return;
-setSt('Dosya penceresi açılıyor…');
+setSt('Dosya seçici açılıyor…');
 fileEl.click();
 });
 
-function onFileSelected(){
-if(!fileEl || !fileEl.files || !fileEl.files.length) return;
+fileEl.addEventListener('change',function(){
+if(!fileEl.files || !fileEl.files.length) return;
 var chosen=fileEl.files[0];
 applyImage(chosen,'dosya');
-setTimeout(function(){
-try{ fileEl.value=''; }catch(e){}
-},0);
-}
-fileEl.addEventListener('change',onFileSelected);
+});
 
 ['dragenter','dragover'].forEach(function(evName){
 drop.addEventListener(evName,function(ev){
@@ -309,107 +295,6 @@ if(cd.items[i]&&cd.items[i].kind==='file'){ f=cd.items[i].getAsFile(); break; }
 }
 }
 if(f){ ev.preventDefault(); applyImage(f,'yapıştır'); }
-});
-
-function enterRoiMode(){
-if(!prev.naturalWidth) return;
-roiSelecting=true;
-roiStart=null;
-roiCurrent=null;
-roiBtn.classList.add('active');
-roiBtn.textContent='İptal';
-roiCanvas.style.display='block';
-var rect=prev.getBoundingClientRect();
-roiCanvas.width=Math.max(1,Math.round(rect.width));
-roiCanvas.height=Math.max(1,Math.round(rect.height));
-var rcx=roiCanvas.getContext('2d');
-rcx.clearRect(0,0,roiCanvas.width,roiCanvas.height);
-rcx.fillStyle='rgba(11,15,23,0.45)';
-rcx.fillRect(0,0,roiCanvas.width,roiCanvas.height);
-setSt('Fiyat mumlarının bulunduğu alanı sürükleyerek seç.');
-}
-
-function getRelPos(e){
-var rect=roiCanvas.getBoundingClientRect();
-var cx=(e.touches&&e.touches[0])?e.touches[0].clientX:e.clientX;
-var cy=(e.touches&&e.touches[0])?e.touches[0].clientY:e.clientY;
-return {
-x:Math.max(0,Math.min(rect.width,cx-rect.left)),
-y:Math.max(0,Math.min(rect.height,cy-rect.top))
-};
-}
-
-function drawRoiPreview(){
-var rcx=roiCanvas.getContext('2d');
-rcx.clearRect(0,0,roiCanvas.width,roiCanvas.height);
-rcx.fillStyle='rgba(11,15,23,0.48)';
-rcx.fillRect(0,0,roiCanvas.width,roiCanvas.height);
-if(!roiStart||!roiCurrent)return;
-var x=Math.min(roiStart.x,roiCurrent.x),y=Math.min(roiStart.y,roiCurrent.y);
-var w=Math.abs(roiCurrent.x-roiStart.x),h=Math.abs(roiCurrent.y-roiStart.y);
-rcx.clearRect(x,y,w,h);
-rcx.strokeStyle='#3B82F6';
-rcx.lineWidth=2;
-rcx.strokeRect(x,y,w,h);
-}
-
-roiCanvas.addEventListener('mousedown',function(e){
-if(!roiSelecting)return;
-roiStart=getRelPos(e);roiCurrent=roiStart;drawRoiPreview();
-});
-window.addEventListener('mousemove',function(e){
-if(!roiSelecting||!roiStart)return;
-roiCurrent=getRelPos(e);drawRoiPreview();
-});
-window.addEventListener('mouseup',function(e){
-if(!roiSelecting||!roiStart)return;
-var endPos=getRelPos(e);
-var x=Math.min(roiStart.x,endPos.x),y=Math.min(roiStart.y,endPos.y);
-var w=Math.abs(endPos.x-roiStart.x),h=Math.abs(endPos.y-roiStart.y);
-var rw=roiCanvas.width||1,rh=roiCanvas.height||1;
-exitRoiMode();
-if(w>24&&h>24){
-roiBox={nx0:x/rw,ny0:y/rh,nx1:(x+w)/rw,ny1:(y+h)/rh};
-resetRoiBtn.disabled=false;
-analyze();
-}else{
-setSt('Seçim çok küçük kaldı, tekrar deneyebilirsin.');
-}
-});
-
-roiCanvas.addEventListener('touchstart',function(e){
-if(!roiSelecting)return;
-e.preventDefault();
-roiStart=getRelPos(e);roiCurrent=roiStart;drawRoiPreview();
-},{passive:false});
-roiCanvas.addEventListener('touchmove',function(e){
-if(!roiSelecting||!roiStart)return;
-e.preventDefault();
-roiCurrent=getRelPos(e);drawRoiPreview();
-},{passive:false});
-roiCanvas.addEventListener('touchend',function(e){
-if(!roiSelecting||!roiStart||!roiCurrent)return;
-e.preventDefault();
-var x=Math.min(roiStart.x,roiCurrent.x),y=Math.min(roiStart.y,roiCurrent.y);
-var w=Math.abs(roiCurrent.x-roiStart.x),h=Math.abs(roiCurrent.y-roiStart.y);
-var rw=roiCanvas.width||1,rh=roiCanvas.height||1;
-exitRoiMode();
-if(w>24&&h>24){
-roiBox={nx0:x/rw,ny0:y/rh,nx1:(x+w)/rw,ny1:(y+h)/rh};
-resetRoiBtn.disabled=false;
-analyze();
-}
-},{passive:false});
-
-roiBtn.addEventListener('click',function(){
-if(roiSelecting) exitRoiMode();
-else enterRoiMode();
-});
-resetRoiBtn.addEventListener('click',function(){
-roiBox=null;
-resetRoiBtn.disabled=true;
-exitRoiMode();
-if(prev.naturalWidth) analyze();
 });
 
 function scan(w,h){
@@ -577,4 +462,4 @@ if(hd.y < shL.y - chartH*.04 && hd.y < shR.y - chartH*.04 && Math.abs(shL.y-shR.
 var neckObo=(shL.y+shR.y)/2 + chartH*.08,hObo=Math.max(12,neckObo-hd.y);
 var tgtObo=Math.min(scanBounds.y1-6,neckObo+hObo),stpObo=Math.max(scanBounds.y0+6,shR.y-hObo*.15);
 var confObo=Math.min(85,Math.max(60,Math.round(79-(Math.abs(shL.y-shR.y)/chartH)*150)));
-extraCards.push({dir:'down',badge:'Omuz-Baş-Omuz (OBO) adayı',conf:confObo,desc:'Sol omuz, daha yüksek baş ve sağ omuz yapısı oluşuyor. Boyun çizgisi kırılımı aşağı dönüş için izlenir.',breakout:'Boyun çizgisi
+extraCards.push({dir:'down',badge:'Omuz-Baş-Omuz (OBO) adayı',conf:confObo,desc:'Sol omuz, daha
