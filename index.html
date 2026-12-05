@@ -23,7 +23,14 @@ body{
 }
 main{max-width:640px;margin:0 auto;padding:24px 16px 56px}
 h1{font-size:clamp(1.75rem,6.5vw,2.45rem);line-height:1.12;font-weight:800;letter-spacing:-.025em;margin:0 0 8px}
-.lead{color:var(--muted);margin:0 0 20px;max-width:52ch;font-size:.96rem}
+.lead{color:var(--muted);margin:0 0 14px;max-width:52ch;font-size:.96rem}
+
+.cats{display:flex;flex-wrap:wrap;gap:7px;margin-bottom:18px}
+.cat-pill{
+  font-size:.78rem;font-weight:600;color:#CBD5E1;background:var(--surface);
+  border:1px solid var(--line);border-radius:999px;padding:4px 11px
+}
+
 .drop{
   border:1.5px dashed #334155;background:var(--surface);border-radius:16px;
   padding:24px 18px;text-align:center;transition:border-color .15s ease,background .15s ease
@@ -38,7 +45,7 @@ h1{font-size:clamp(1.75rem,6.5vw,2.45rem);line-height:1.12;font-weight:800;lette
   transition:border-color .15s ease,background .15s ease
 }
 .pick-btn:hover{border-color:var(--accent);background:#1E293B}
-#file{position:fixed;left:-9999px;opacity:0}
+#file{position:fixed;left:-9999px;width:1px;height:1px;opacity:0}
 
 .stage{position:relative;margin-top:14px;line-height:0;user-select:none;touch-action:none}
 #preview{display:none;width:100%;height:auto;border-radius:14px;border:1px solid var(--line);background:var(--surface)}
@@ -122,6 +129,15 @@ button:focus-visible,.pick-btn:focus-visible{outline:3px solid var(--accent);out
 <h1>Grafiği at, formasyonu gör.</h1>
 <p class="lead">Günlük veya periyodik grafiğin ekran görüntüsünü yükle. Kanal, üçgen, kama, TOBO/OBO ve ikili dip/tepe yapılarını uyum skoru ve hedef/geçersizlik bölgeleriyle analiz edelim.</p>
 
+<div class="cats" aria-label="Taranan formasyon kategorileri">
+<span class="cat-pill">Kanal &amp; Bant</span>
+<span class="cat-pill">Üçgen Yapıları</span>
+<span class="cat-pill">Yükselen / Düşen Kama</span>
+<span class="cat-pill">OBO &amp; TOBO</span>
+<span class="cat-pill">İkili Dip / Tepe</span>
+<span class="cat-pill">Kırılım &amp; Hedef</span>
+</div>
+
 <div class="drop" id="drop">
 <strong>Ekran görüntüsü yükle</strong>
 <span>galeriden seç, sürükle bırak ya da panodan yapıştır</span>
@@ -132,4 +148,227 @@ button:focus-visible,.pick-btn:focus-visible{outline:3px solid var(--accent);out
 </div>
 
 <div class="stage" id="stage">
-<img id="preview" alt="Yüklenen grafik öniz
+<img id="preview" alt="Yüklenen grafik önizlemesi">
+<svg id="ov" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"></svg>
+<canvas id="roiCanvas"></canvas>
+</div>
+
+<div class="controls-grid">
+<label class="tog"><input type="checkbox" id="tl" checked> Trend çizgisini göster</label>
+<label class="tog"><input type="checkbox" id="proj" checked> Hedef ve geçersizlik çizgilerini göster</label>
+</div>
+
+<div class="action-row">
+<button type="button" id="go" disabled>Formasyonları bul</button>
+<button type="button" class="sec-btn" id="roiBtn" disabled>Alan seç</button>
+<button type="button" class="sec-btn" id="resetRoiBtn" disabled>Tam grafik</button>
+<button type="button" class="sec-btn" id="exportBtn" disabled>Görseli indir</button>
+</div>
+
+<div class="legend" id="legend">
+<span><i style="background:#F97316"></i>Üst / Direnç</span>
+<span><i style="background:#22C55E"></i>Alt / Destek</span>
+<span><i style="background:#60A5FA"></i>Eksen / Boyun</span>
+<span><i style="background:#38BDF8"></i>Ölçülü Hedef</span>
+<span><i style="background:#EF4444"></i>Geçersizlik</span>
+</div>
+
+<p id="status" role="status">Sayfa hazır — dosya seçebilir veya görsel yapıştırabilirsin.</p>
+<div id="out"></div>
+
+<div class="footer-bar">
+<p class="note">Bu araç kurallara dayalı formasyon tespiti yapar, yatırım tavsiyesi vermez. “Uyum”, kuralların ne kadar tam sağlandığını gösterir, bir gerçekleşme olasılığı değildir. Kararlarını kendi araştırmana göre ver.</p>
+<div class="footer-bottom">
+<a class="social-link" href="https://t.me/bistgunlugu" target="_blank" rel="noopener noreferrer" aria-label="Telegram kanalımız @bistgunlugu">
+<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21.944 4.507a1.5 1.5 0 0 0-1.64-.245L2.78 11.025a1.5 1.5 0 0 0 .125 2.83l4.15 1.335 1.57 5.023a1.5 1.5 0 0 0 2.536.605l2.31-2.385 4.41 3.24a1.5 1.5 0 0 0 2.37-.94l2.22-13.5a1.5 1.5 0 0 0-.527-1.796zM9.8 14.32l8.14-7.35-6.52 8.76-.24 3.43-1.38-4.84z"/></svg>
+<span>@bistgunlugu</span>
+</a>
+<a class="social-link" href="https://x.com/BISTGunluk" target="_blank" rel="noopener noreferrer" aria-label="X üzerinde @BISTGunluk">
+<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>
+<span>@BISTGunluk</span>
+</a>
+</div>
+</div>
+</main>
+
+<script>
+(function(){
+var fileEl=document.getElementById('file'),drop=document.getElementById('drop'),
+prev=document.getElementById('preview'),go=document.getElementById('go'),roiBtn=document.getElementById('roiBtn'),
+resetRoiBtn=document.getElementById('resetRoiBtn'),exportBtn=document.getElementById('exportBtn'),
+roiCanvas=document.getElementById('roiCanvas'),statusEl=document.getElementById('status'),
+out=document.getElementById('out'),ov=document.getElementById('ov'),
+tl=document.getElementById('tl'),proj=document.getElementById('proj'),legend=document.getElementById('legend');
+
+var lastResult=null,lastW=0,lastH=0,loadSeq=0,activeObjUrl=null;
+var roiBox=null,roiSelecting=false,roiStart=null,roiCurrent=null;
+var tp=[],bt=[],found=false,lastX=-1;
+var scanBounds={xs:0,xe:0,y0:0,y1:0};
+
+function setSt(msg){ if(statusEl) statusEl.textContent=msg; }
+
+function clearAnalysisUI(){
+out.textContent='';
+lastResult=null;
+ov.textContent='';
+legend.style.display='none';
+exportBtn.disabled=true;
+}
+
+function exitRoiMode(){
+roiSelecting=false;
+roiStart=null;
+roiCurrent=null;
+if(roiBtn){roiBtn.classList.remove('active');roiBtn.textContent='Alan seç';}
+if(roiCanvas)roiCanvas.style.display='none';
+}
+
+function attachImgSrc(src, label, seq){
+prev.onload=function(){
+if(seq!==loadSeq) return;
+prev.style.display='block';
+go.disabled=false;
+roiBtn.disabled=false;
+resetRoiBtn.disabled=true;
+setSt('Yüklendi ('+label+', '+prev.naturalWidth+'×'+prev.naturalHeight+'). "Formasyonları bul"a bas.');
+};
+prev.onerror=function(){
+if(seq!==loadSeq) return;
+go.disabled=true;
+setSt('Görsel açılamadı. Başka bir PNG/JPG dene.');
+};
+prev.src=src;
+}
+
+function loadFile(f, via){
+if(!f){ setSt('Dosya alınamadı ('+via+').'); return; }
+var seq=++loadSeq;
+clearAnalysisUI();
+roiBox=null;
+exitRoiMode();
+go.disabled=true;
+roiBtn.disabled=true;
+resetRoiBtn.disabled=true;
+var label=f.name||'pano';
+setSt('Yükleniyor ('+via+'): '+label+'...');
+
+if(activeObjUrl){
+try{ URL.revokeObjectURL(activeObjUrl); }catch(_e){}
+activeObjUrl=null;
+}
+
+if(typeof URL!=='undefined' && URL.createObjectURL){
+try{
+activeObjUrl=URL.createObjectURL(f);
+attachImgSrc(activeObjUrl,label,seq);
+return;
+}catch(_err){}
+}
+
+var reader=new FileReader();
+reader.onload=function(){
+if(seq!==loadSeq) return;
+attachImgSrc(reader.result,label,seq);
+};
+reader.onerror=function(){
+if(seq!==loadSeq) return;
+go.disabled=true;
+setSt('Dosya okunamadı.');
+};
+reader.readAsDataURL(f);
+}
+
+fileEl.addEventListener('change',function(){
+if(fileEl.files && fileEl.files[0]){
+loadFile(fileEl.files[0],'dosya');
+}
+});
+
+['dragenter','dragover'].forEach(function(evName){
+drop.addEventListener(evName,function(ev){
+ev.preventDefault();
+if(ev.dataTransfer) ev.dataTransfer.dropEffect='copy';
+drop.classList.add('over');
+});
+});
+['dragleave','drop'].forEach(function(evName){
+drop.addEventListener(evName,function(ev){
+ev.preventDefault();
+drop.classList.remove('over');
+});
+});
+drop.addEventListener('drop',function(ev){
+var f=ev.dataTransfer&&ev.dataTransfer.files&&ev.dataTransfer.files[0];
+if(f) loadFile(f,'sürükle-bırak');
+});
+window.addEventListener('paste',function(ev){
+var items=(ev.clipboardData&&ev.clipboardData.items)||[];
+for(var i=0;i<items.length;i++){
+if(items[i].type&&items[i].type.indexOf('image')===0){
+ev.preventDefault();
+loadFile(items[i].getAsFile(),'yapıştır');
+return;
+}
+}
+});
+
+function getRelPos(e){
+var rect=roiCanvas.getBoundingClientRect();
+var cx=(e.touches&&e.touches[0])?e.touches[0].clientX:e.clientX;
+var cy=(e.touches&&e.touches[0])?e.touches[0].clientY:e.clientY;
+return {x:Math.max(0,Math.min(rect.width,cx-rect.left)),y:Math.max(0,Math.min(rect.height,cy-rect.top))};
+}
+function drawRoiPreview(){
+var rcx=roiCanvas.getContext('2d');
+rcx.clearRect(0,0,roiCanvas.width,roiCanvas.height);
+rcx.fillStyle='rgba(11,15,23,0.48)';rcx.fillRect(0,0,roiCanvas.width,roiCanvas.height);
+if(!roiStart||!roiCurrent)return;
+var x=Math.min(roiStart.x,roiCurrent.x),y=Math.min(roiStart.y,roiCurrent.y);
+var w=Math.abs(roiCurrent.x-roiStart.x),h=Math.abs(roiCurrent.y-roiStart.y);
+rcx.clearRect(x,y,w,h);rcx.strokeStyle='#3B82F6';rcx.lineWidth=2;rcx.strokeRect(x,y,w,h);
+}
+function enterRoiMode(){
+if(!prev.naturalWidth)return;
+roiSelecting=true;roiStart=null;roiCurrent=null;
+roiBtn.classList.add('active');roiBtn.textContent='İptal';
+roiCanvas.style.display='block';
+var rect=prev.getBoundingClientRect();
+roiCanvas.width=Math.max(1,Math.round(rect.width));roiCanvas.height=Math.max(1,Math.round(rect.height));
+drawRoiPreview();
+setSt('Fiyat mumlarının bulunduğu alanı sürükleyerek seç.');
+}
+roiCanvas.addEventListener('mousedown',function(e){if(roiSelecting){roiStart=getRelPos(e);roiCurrent=roiStart;drawRoiPreview();}});
+window.addEventListener('mousemove',function(e){if(roiSelecting&&roiStart){roiCurrent=getRelPos(e);drawRoiPreview();}});
+window.addEventListener('mouseup',function(e){
+if(!roiSelecting||!roiStart)return;
+var endPos=getRelPos(e),x=Math.min(roiStart.x,endPos.x),y=Math.min(roiStart.y,endPos.y),w=Math.abs(endPos.x-roiStart.x),h=Math.abs(endPos.y-roiStart.y);
+var rw=roiCanvas.width||1,rh=roiCanvas.height||1;
+exitRoiMode();
+if(w>24&&h>24){roiBox={nx0:x/rw,ny0:y/rh,nx1:(x+w)/rw,ny1:(y+h)/rh};resetRoiBtn.disabled=false;analyze();}
+});
+roiCanvas.addEventListener('touchstart',function(e){if(roiSelecting){e.preventDefault();roiStart=getRelPos(e);roiCurrent=roiStart;drawRoiPreview();}},{passive:false});
+roiCanvas.addEventListener('touchmove',function(e){if(roiSelecting&&roiStart){e.preventDefault();roiCurrent=getRelPos(e);drawRoiPreview();}},{passive:false});
+roiCanvas.addEventListener('touchend',function(e){
+if(!roiSelecting||!roiStart||!roiCurrent)return;
+e.preventDefault();
+var x=Math.min(roiStart.x,roiCurrent.x),y=Math.min(roiStart.y,roiCurrent.y),w=Math.abs(roiCurrent.x-roiStart.x),h=Math.abs(roiCurrent.y-roiStart.y);
+var rw=roiCanvas.width||1,rh=roiCanvas.height||1;
+exitRoiMode();
+if(w>24&&h>24){roiBox={nx0:x/rw,ny0:y/rh,nx1:(x+w)/rw,ny1:(y+h)/rh};resetRoiBtn.disabled=false;analyze();}
+},{passive:false});
+roiBtn.addEventListener('click',function(){if(roiSelecting)exitRoiMode();else enterRoiMode();});
+resetRoiBtn.addEventListener('click',function(){roiBox=null;resetRoiBtn.disabled=true;exitRoiMode();if(prev.naturalWidth)analyze();});
+
+function scan(w,h){
+var c=document.createElement('canvas');c.width=w;c.height=h;
+var cx=c.getContext('2d',{willReadFrequently:true});
+if(!cx){found=false;return;}
+cx.drawImage(prev,0,0,w,h);
+var D=cx.getImageData(0,0,w,h).data;
+
+var xs,xe,y0,y1;
+if(roiBox){
+xs=Math.max(0,Math.floor(roiBox.nx0*w));
+xe=Math.min(w-1,Math.ceil(roiBox.nx1*w));
+y0=Math.max(0,Math.floor(roiBox.ny0*h));
+y1=Math.min(h-1,Math.ceil(roi
