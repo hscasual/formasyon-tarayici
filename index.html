@@ -200,7 +200,7 @@ roiCanvas=document.getElementById('roiCanvas'),statusEl=document.getElementById(
 out=document.getElementById('out'),ov=document.getElementById('ov'),
 tl=document.getElementById('tl'),proj=document.getElementById('proj'),legend=document.getElementById('legend');
 
-var lastResult=null,lastW=0,lastH=0,loadSeq=0;
+var lastResult=null,lastW=0,lastH=0,loadSeq=0,activeObjUrl=null;
 var roiBox=null,roiSelecting=false,roiStart=null,roiCurrent=null;
 var tp=[],bt=[],found=false,lastX=-1;
 var scanBounds={xs:0,xe:0,y0:0,y1:0};
@@ -223,13 +223,13 @@ if(roiBtn){roiBtn.classList.remove('active');roiBtn.textContent='Alan seç';}
 if(roiCanvas)roiCanvas.style.display='none';
 }
 
-function finalizeLoadedImage(label, seq){
+function activateLoaded(label, w, h, seq){
 if(seq!==loadSeq) return;
 prev.style.display='block';
 go.disabled=false;
 roiBtn.disabled=false;
 resetRoiBtn.disabled=true;
-setSt('Yüklendi ('+label+', '+prev.naturalWidth+'×'+prev.naturalHeight+'). "Formasyonları bul"a bas veya "Alan seç" ile bölge daralt.');
+setSt('Yüklendi ('+label+', '+w+'×'+h+'). "Formasyonları bul"a bas.');
 }
 
 function loadFile(f, via){
@@ -241,35 +241,78 @@ exitRoiMode();
 go.disabled=true;
 roiBtn.disabled=true;
 resetRoiBtn.disabled=true;
-var label=f.name||'pano';
-setSt('Yükleniyor ('+via+'): '+label+'...');
+var label=(f.name||'pano')+' ['+(f.type||'tip yok')+', '+f.size+'B]';
+setSt('Seçildi ('+via+'): '+label);
 
-var reader=new FileReader();
-reader.onload=function(ev){
+if(activeObjUrl){
+try{ URL.revokeObjectURL(activeObjUrl); }catch(_e){}
+activeObjUrl=null;
+}
+
+function onImgReady(){
 if(seq!==loadSeq) return;
-prev.onload=function(){ finalizeLoadedImage(label, seq); };
+var w=prev.naturalWidth||prev.width||640;
+var h=prev.naturalHeight||prev.height||360;
+activateLoaded(label, w, h, seq);
+}
+
+prev.onload=onImgReady;
+prev.onerror=function(){
+if(seq!==loadSeq) return;
+if(typeof createImageBitmap==='function'){
+createImageBitmap(f).then(function(bm){
+if(seq!==loadSeq) return;
+var tmp=document.createElement('canvas');
+tmp.width=bm.width;
+tmp.height=bm.height;
+var tcx=tmp.getContext('2d');
+if(tcx){
+tcx.drawImage(bm,0,0);
+prev.onload=onImgReady;
 prev.onerror=function(){
 if(seq!==loadSeq) return;
 go.disabled=true;
-setSt('Görsel açılamadı. Başka bir PNG/JPG dene.');
+setSt('Görsel açılamadı: '+label);
 };
-prev.src=ev.target.result;
-if(prev.complete && prev.naturalWidth>0){
-finalizeLoadedImage(label, seq);
+prev.src=tmp.toDataURL('image/png');
 }
+if(bm.close) bm.close();
+}).catch(function(){
+if(seq!==loadSeq) return;
+go.disabled=true;
+setSt('Görsel açılamadı: '+label);
+});
+}else{
+go.disabled=true;
+setSt('Görsel açılamadı: '+label);
+}
+};
+
+var reader=new FileReader();
+reader.onload=function(){
+if(seq!==loadSeq) return;
+prev.src=reader.result;
+if(prev.complete && prev.naturalWidth>0) onImgReady();
 };
 reader.onerror=function(){
 if(seq!==loadSeq) return;
+if(typeof URL!=='undefined' && URL.createObjectURL){
+activeObjUrl=URL.createObjectURL(f);
+prev.src=activeObjUrl;
+}else{
 go.disabled=true;
 setSt('Dosya okunamadı.');
+}
 };
 reader.readAsDataURL(f);
 }
 
 fileEl.addEventListener('change',function(){
-if(fileEl.files && fileEl.files[0]){
-loadFile(fileEl.files[0],'dosya');
-fileEl.value='';
+var f=fileEl.files && fileEl.files[0];
+if(f){
+loadFile(f,'dosya');
+}else{
+setSt('Dosya seçimi boş döndü.');
 }
 });
 
@@ -556,4 +599,155 @@ var xS=Math.min(topLn.x0,botLn.x0),xE=Math.max(topLn.x1,botLn.x1);
 var mid0=(topLn.m*xS+topLn.b+botLn.m*xS+botLn.b)/2,mid1=(topLn.m*xE+topLn.b+botLn.m*xE+botLn.b)/2;
 lines.push({x1:xS,y1:mid0,x2:xE,y2:mid1,color:'#60A5FA',width:1.6,dash:'6 5'});
 
-var bandSpanEnd=Math.max(14,
+var bandSpanEnd=Math.max(14,Math.abs((botLn.m*end+botLn.b)-(topLn.m*end+topLn.b)));
+var projEndX=Math.min(w-4,end+Math.max(24,Math.round(span*.14)));
+function addProj(mode){
+var cTop=topLn.m*end+topLn.b,cBot=botLn.m*end+botLn.b;
+if(mode==='up'){
+var tUp=Math.max(scanBounds.y0+6,cTop-bandSpanEnd*.75),sUp=Math.min(scanBounds.y1-6,cBot);
+lines.push({x1:end,y1:tUp,x2:projEndX,y2:tUp,color:'#38BDF8',width:1.8,dash:'4 4',isProj:true});
+lines.push({x1:end,y1:sUp,x2:projEndX,y2:sUp,color:'#EF4444',width:1.5,dash:'3 4',isProj:true});
+return {breakout:'Üst çizgi üstü kapanış',stop:'Alt çizgi altı geçersizlik',target:'Bant genişliği kadar yukarı'};
+}
+if(mode==='down'){
+var tDn=Math.min(scanBounds.y1-6,cBot+bandSpanEnd*.75),sDn=Math.max(scanBounds.y0+6,cTop);
+lines.push({x1:end,y1:tDn,x2:projEndX,y2:tDn,color:'#38BDF8',width:1.8,dash:'4 4',isProj:true});
+lines.push({x1:end,y1:sDn,x2:projEndX,y2:sDn,color:'#EF4444',width:1.5,dash:'3 4',isProj:true});
+return {breakout:'Alt çizgi altı kapanış',stop:'Üst çizgi üstü geçersizlik',target:'Bant genişliği kadar aşağı'};
+}
+var tMidUp=Math.max(scanBounds.y0+6,cTop-bandSpanEnd*.65),tMidDn=Math.min(scanBounds.y1-6,cBot+bandSpanEnd*.65);
+lines.push({x1:end,y1:tMidUp,x2:projEndX,y2:tMidUp,color:'#38BDF8',width:1.5,dash:'4 4',isProj:true});
+lines.push({x1:end,y1:tMidDn,x2:projEndX,y2:tMidDn,color:'#38BDF8',width:1.5,dash:'4 4',isProj:true});
+return {breakout:'Sınır çizgisinin kırılması',stop:'Karşı sınır çizgisi geçersizliği',target:'Sıkışma genişliği kadar iki yönlü'};
+}
+
+if(upTop&&upBot&&parallel){var p1=addProj('up');cards.push({dir:'up',badge:'Yükselen kanal',conf:calcScore(75,topLn,botLn,sqRatio),desc:'Üst ve alt sınır çizgileri yukarı yönde paralel ilerliyor. Fiyat bu bandın içinde hareket ediyor.',breakout:p1.breakout,stop:p1.stop,target:p1.target});}
+else if(downTop&&downBot&&parallel){var p2=addProj('down');cards.push({dir:'down',badge:'Düşen kanal',conf:calcScore(75,topLn,botLn,sqRatio),desc:'Fiyat alt ve üst çizgiler arasında aşağı eğimli bir kanalda hareket ediyor.',breakout:p2.breakout,stop:p2.stop,target:p2.target});}
+if(converging){
+if(downTop&&upBot){var p3=addProj('flat');cards.push({dir:'flat',badge:'Simetrik / daralan üçgen',conf:calcScore(68,topLn,botLn,sqRatio),desc:'Üst çizgi aşağı, alt çizgi yukarı eğimli; fiyat daralan bir aralığa sıkışıyor. Yön, kırılımın hangi tarafa olacağına bağlı.',breakout:p3.breakout,stop:p3.stop,target:p3.target});}
+else if(!upTop&&!downTop&&upBot){var p4=addProj('up');cards.push({dir:'up',badge:'Yükselen üçgen',conf:calcScore(71,topLn,botLn,sqRatio),desc:'Direnç bandı yataya yakın, dipler yukarı taşınıyor. Klasik yorumda yukarı yönlü eğilim olarak okunur.',breakout:p4.breakout,stop:p4.stop,target:p4.target});}
+else if(downTop&&!downBot){var p5=addProj('down');cards.push({dir:'down',badge:'Alçalan üçgen',conf:calcScore(71,topLn,botLn,sqRatio),desc:'Tepeler aşağı çekilirken alt destek bandı yatay kalıyor. Klasik yorumda aşağı yönlü eğilim olarak okunur.',breakout:p5.breakout,stop:p5.stop,target:p5.target});}
+else if(upTop&&upBot){var p6=addProj('down');cards.push({dir:'down',badge:'Yükselen kama (daralan yapı)',conf:calcScore(69,topLn,botLn,sqRatio),desc:'Fiyat yukarı eğimli bir bant içinde sağa doğru daralıyor; klasik yorumda aşağı kırılım riski açısından izlenir.',breakout:'Kama alt çizgisinin kırılması',stop:'Kama üst çizgisi / son tepe',target:'Kama genişliği kadar aşağı'});}
+else if(downTop&&downBot){var p7=addProj('up');cards.push({dir:'up',badge:'Düşen kama (daralan yapı)',conf:calcScore(69,topLn,botLn,sqRatio),desc:'Fiyat aşağı eğimli bir bant içinde sağa doğru sıkışıyor; klasik yorumda yukarı kırılım potansiyeli için izlenir.',breakout:'Kama üst çizgisinin kırılması',stop:'Kama alt çizgisi / son dip',target:'Kama genişliği kadar yukarı'});}
+else{var p8=addProj('flat');cards.push({dir:'flat',badge:'Daralan fiyat yapısı',conf:calcScore(64,topLn,botLn,sqRatio),desc:'Üst ve alt sınır çizgileri sağa doğru birbirine yaklaşıyor; sıkışma bölgesindeki kırılım yönü takip edilir.',breakout:p8.breakout,stop:p8.stop,target:p8.target});}
+}else if(parallel&&!upTop&&!downTop&&!upBot&&!downBot){
+var p9=addProj('flat');cards.push({dir:'flat',badge:'Yatay kanal / bant',conf:calcScore(67,topLn,botLn,sqRatio),desc:'Fiyat yatay destek ve direnç bantları arasında dengeleniyor. Bant dışı kapanışlar yön belirler.',breakout:p9.breakout,stop:p9.stop,target:p9.target});
+}
+
+var winStart=Math.max(scanBounds.xs,end-4),brkDown=false,brkUp=false;
+for(var k=winStart;k<=end;k++){
+var py=(bt[k]>=0)?bt[k]:tp[k];
+if(typeof py==='number'&&py>=0){
+var cTop=topLn.m*k+topLn.b,cBot=botLn.m*k+botLn.b,bandSpan=Math.max(12,Math.abs(cBot-cTop));
+if(py>cBot+bandSpan*.18)brkDown=true;
+if(py<cTop-bandSpan*.18)brkUp=true;
+}
+}
+if(brkDown){cards.push({dir:'down',badge:'Alt sınır kırılımı gözlemi',conf:calcScore(70,topLn,botLn,sqRatio),desc:'Grafiğin sağ ucundaki son mumlarda fiyat alt sınır çizgisinin altında yer alıyor.',breakout:'Alt çizgi altında kapanış',stop:'Alt çizgi üstüne dönüş',target:'Bant genişliği kadar aşağı'});}
+else if(brkUp){cards.push({dir:'up',badge:'Üst sınır kırılımı gözlemi',conf:calcScore(70,topLn,botLn,sqRatio),desc:'Grafiğin sağ ucundaki son mumlarda fiyat üst sınır çizgisinin üzerinde yer alıyor.',breakout:'Üst çizgi üstünde kapanış',stop:'Üst çizgi altına dönüş',target:'Bant genişliği kadar yukarı'});}
+}
+
+var extra=detectChartPatterns(sw,end);
+extra.cards.forEach(function(c){cards.push(c);});
+extra.lines.forEach(function(l){lines.push(l);});
+
+if(!cards.length){cards.push({dir:'flat',badge:'Net formasyon oluşmadı',conf:55,desc:'Fiyat yapısı tarandı ancak belirgin kanal ya da üçgen sıkışması görülmedi.',breakout:'Kırılım bekleniyor',stop:'Ana swing tepe/dip',target:'Yeni yapıda ölçülür'});}
+return {cards:cards,lines:lines,swings:sw};
+}
+
+function drawOverlay(w,h,res){
+ov.textContent='';ov.setAttribute('viewBox','0 0 '+w+' '+h);
+if(!tl.checked && !proj.checked){legend.style.display='none';return;}
+legend.style.display='flex';
+var ns='http://www.w3.org/2000/svg';
+res.lines.forEach(function(ln){
+if(ln.isProj && !proj.checked)return;
+if(!ln.isProj && !tl.checked)return;
+var e=document.createElementNS(ns,'line');
+e.setAttribute('x1',ln.x1);e.setAttribute('y1',ln.y1);
+e.setAttribute('x2',ln.x2);e.setAttribute('y2',ln.y2);
+e.setAttribute('stroke',ln.color||'#3B82F6');
+e.setAttribute('stroke-width',ln.width||2.5);
+if(ln.dash)e.setAttribute('stroke-dasharray',ln.dash);
+e.setAttribute('stroke-linecap','round');
+ov.appendChild(e);
+});
+}
+
+function renderResults(res){
+out.textContent='';
+var box=document.createElement('div');box.className='summary-box';
+var sum=document.createElement('p');sum.id='summary';
+sum.textContent=res.cards.length+' olası formasyon ya da yapı tespit edildi.';
+var sub=document.createElement('p');sub.className='sub-summary';
+sub.textContent='Tepe: '+res.swings.highs.length+' · Dip: '+res.swings.lows.length+(roiBox?' · Seçili alan aktif':' · Tam grafik taraması');
+box.appendChild(sum);box.appendChild(sub);out.appendChild(box);
+res.cards.forEach(function(c){
+var card=document.createElement('div');card.className='card '+c.dir;
+var top=document.createElement('div');top.className='top';
+var name=document.createElement('span');name.className='name';name.textContent=c.badge;
+var tag=document.createElement('span');tag.className='tag';tag.textContent='Uyum %'+c.conf;
+top.appendChild(name);top.appendChild(tag);
+var bar=document.createElement('div');bar.className='bar';
+var fill=document.createElement('i');fill.style.width=c.conf+'%';bar.appendChild(fill);
+var p=document.createElement('p');p.textContent=c.desc;
+var lv=document.createElement('div');lv.className='levels';
+lv.innerHTML='<div class="lvl"><span>Kırılım</span><strong>'+c.breakout+'</strong></div>'+
+'<div class="lvl"><span>Geçersizlik</span><strong>'+c.stop+'</strong></div>'+
+'<div class="lvl"><span>Hedef</span><strong>'+c.target+'</strong></div>';
+card.appendChild(top);card.appendChild(bar);card.appendChild(p);card.appendChild(lv);
+out.appendChild(card);
+});
+}
+
+function analyze(){
+if(!prev.naturalWidth&&!prev.width){setSt('Önce bir grafik görseli yükle.');return;}
+var nw=prev.naturalWidth||prev.width,nh=prev.naturalHeight||prev.height;
+var w=Math.min(900,nw),h=Math.max(1,Math.round(w*nh/nw));
+lastW=w;lastH=h;
+scan(w,h);
+if(!found){clearAnalysisUI();setSt('Grafikte yeterli mum ya da çizgi verisi okunamadı. Menü ve reklamlar olmadan, grafik net görünecek şekilde ekran görüntüsü al veya "Alan seç" kullan.');return;}
+lastResult=detectPatterns();
+drawOverlay(w,h,lastResult);renderResults(lastResult);
+exportBtn.disabled=false;
+setSt('Analiz ve çizim tamamlandı.');
+}
+
+exportBtn.addEventListener('click',function(){
+if(!lastResult||!prev.naturalWidth)return;
+var outW=Math.max(640,lastW),headerH=58,footerH=42,imgH=Math.round(outW*prev.naturalHeight/prev.naturalWidth);
+var expCanvas=document.createElement('canvas');expCanvas.width=outW;expCanvas.height=headerH+imgH+footerH;
+var x=expCanvas.getContext('2d');
+x.fillStyle='#0B0F17';x.fillRect(0,0,expCanvas.width,expCanvas.height);
+x.fillStyle='#131A26';x.fillRect(0,0,outW,headerH);
+x.fillStyle='#F1F5F9';x.font='700 17px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif';
+var topTitle=lastResult.cards[0]?(lastResult.cards[0].badge+' · Uyum %'+lastResult.cards[0].conf):'Formasyon Analizi';
+x.fillText(topTitle,16,25);
+x.fillStyle='#94A3B8';x.font='500 12px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif';
+x.fillText('@BISTGunluk · @bistgunlugu',16,44);
+x.drawImage(prev,0,headerH,outW,imgH);
+var scale=outW/(lastW||1);
+if(tl.checked||proj.checked){
+lastResult.lines.forEach(function(ln){
+if(ln.isProj&&!proj.checked)return;
+if(!ln.isProj&&!tl.checked)return;
+x.save();x.beginPath();x.moveTo(ln.x1*scale,headerH+ln.y1*scale);x.lineTo(ln.x2*scale,headerH+ln.y2*scale);
+x.strokeStyle=ln.color||'#3B82F6';x.lineWidth=(ln.width||2.5)*scale;
+if(ln.dash)x.setLineDash(ln.dash.split(' ').map(function(v){return Number(v)*scale;}));
+x.stroke();x.restore();
+});
+}
+x.fillStyle='#131A26';x.fillRect(0,headerH+imgH,outW,footerH);
+x.fillStyle='#94A3B8';x.font='400 11px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif';
+x.fillText('Yatırım tavsiyesi değildir. Uyum oranı kural düzenini gösterir, kesin olasılık değildir.',16,headerH+imgH+25);
+var a=document.createElement('a');a.download='formasyon-analizi.png';a.href=expCanvas.toDataURL('image/png');a.click();
+setSt('Analiz görseli indirildi.');
+});
+
+tl.addEventListener('change',function(){if(lastResult&&found)drawOverlay(lastW,lastH,lastResult);});
+proj.addEventListener('change',function(){if(lastResult&&found)drawOverlay(lastW,lastH,lastResult);});
+go.addEventListener('click',analyze);
+})();
+</script>
+</body>
+</html>
