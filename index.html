@@ -38,7 +38,7 @@ h1{font-size:clamp(1.75rem,6.5vw,2.45rem);line-height:1.12;font-weight:800;lette
   transition:border-color .15s ease,background .15s ease
 }
 .pick-btn:hover{border-color:var(--accent);background:#1E293B}
-#file{display:none}
+#file{position:fixed;left:-9999px;width:1px;height:1px;opacity:0}
 
 .stage{position:relative;margin-top:14px;line-height:0;user-select:none;touch-action:none}
 #preview{display:none;width:100%;height:auto;border-radius:14px;border:1px solid var(--line);background:var(--surface)}
@@ -184,7 +184,7 @@ roiCanvas=document.getElementById('roiCanvas'),status=document.getElementById('s
 out=document.getElementById('out'),ov=document.getElementById('ov'),
 tl=document.getElementById('tl'),proj=document.getElementById('proj'),legend=document.getElementById('legend');
 
-var lastResult=null,lastW=0,lastH=0,loadSeq=0;
+var lastResult=null,lastW=0,lastH=0,loadSeq=0,activeObjUrl=null;
 var roiBox=null,roiSelecting=false,roiStart=null,roiCurrent=null;
 var tp=[],bt=[],found=false,lastX=-1;
 var scanBounds={xs:0,xe:0,y0:0,y1:0};
@@ -207,6 +207,23 @@ if(roiBtn){roiBtn.classList.remove('active');roiBtn.textContent='Alan seç';}
 if(roiCanvas)roiCanvas.style.display='none';
 }
 
+function attachImgSrc(src, label, seq){
+prev.onload=function(){
+if(seq!==loadSeq) return;
+prev.style.display='block';
+go.disabled=false;
+roiBtn.disabled=false;
+resetRoiBtn.disabled=true;
+setSt('Yüklendi ('+label+', '+prev.naturalWidth+'×'+prev.naturalHeight+'). "Formasyonları bul"a bas veya "Alan seç" ile bölge daralt.');
+};
+prev.onerror=function(){
+if(seq!==loadSeq) return;
+go.disabled=true;
+setSt('Görsel açılamadı. Başka bir PNG/JPG dene.');
+};
+prev.src=src;
+}
+
 function loadFile(f, via){
 if(!f){ setSt('Dosya alınamadı ('+via+').'); return; }
 var seq=++loadSeq;
@@ -216,25 +233,22 @@ exitRoiMode();
 go.disabled=true;
 roiBtn.disabled=true;
 resetRoiBtn.disabled=true;
-setSt('Yükleniyor ('+via+'): '+(f.name||'pano')+'...');
+var label=f.name||'pano';
+setSt('Seçildi ('+via+'): '+label+' — yükleniyor...');
 
+if(activeObjUrl){
+URL.revokeObjectURL(activeObjUrl);
+activeObjUrl=null;
+}
+
+if(typeof URL!=='undefined' && URL.createObjectURL){
+activeObjUrl=URL.createObjectURL(f);
+attachImgSrc(activeObjUrl,label,seq);
+}else{
 var reader=new FileReader();
 reader.onload=function(ev){
 if(seq!==loadSeq) return;
-prev.onload=function(){
-if(seq!==loadSeq) return;
-prev.style.display='block';
-go.disabled=false;
-roiBtn.disabled=false;
-resetRoiBtn.disabled=true;
-setSt('Yüklendi ('+prev.naturalWidth+'×'+prev.naturalHeight+'). "Formasyonları bul"a bas veya "Alan seç" ile bölge daralt.');
-};
-prev.onerror=function(){
-if(seq!==loadSeq) return;
-go.disabled=true;
-setSt('Görsel açılamadı. Başka bir PNG/JPG dene.');
-};
-prev.src=ev.target.result;
+attachImgSrc(ev.target.result,label,seq);
 };
 reader.onerror=function(){
 if(seq!==loadSeq) return;
@@ -243,11 +257,15 @@ setSt('Dosya okunamadı.');
 };
 reader.readAsDataURL(f);
 }
+}
 
 fileEl.addEventListener('change',function(){
-if(fileEl.files && fileEl.files[0]){
-loadFile(fileEl.files[0],'dosya');
-fileEl.value='';
+setSt('Dosya seçimi algılandı...');
+var f=fileEl.files && fileEl.files[0];
+if(f){
+loadFile(f,'dosya');
+}else{
+setSt('Dosya seçilmedi.');
 }
 });
 
@@ -364,4 +382,134 @@ var colHits=0;
 for(Y=y0;Y<y1;Y++)if(hit((Y*w+X)*4))colHits++;
 if(colHits>(y1-y0)*.42)continue;
 var rs=-1,re=-1,bs=-1,be=-1,last=-9;
-for(Y=y0;
+for(Y=y0;Y<y1;Y++){
+if(rows[Y]>(xe-xs)*.55||!hit((Y*w+X)*4))continue;
+if(rs<0||Y-last>3)rs=Y;
+last=Y;re=Y;
+if(bs<0||(re-rs)>(be-bs)){bs=rs;be=re;}
+}
+if(bs>=0&&be-bs>=1&&(be-bs)<(y1-y0)*.65){tp[X]=bs;bt[X]=be;lastX=X;n++;}
+}
+found=n>(xe-xs)*.08;
+}
+
+function collectSwings(w){
+var spanW=Math.max(60,scanBounds.xe-scanBounds.xs);
+var win=Math.max(10,Math.floor(spanW/30)),rawHighs=[],rawLows=[];
+for(var x=scanBounds.xs;x<=scanBounds.xe;x++){
+if(tp[x]<0&&bt[x]<0)continue;
+var isHi=tp[x]>=0,isLo=bt[x]>=0;
+for(var k=Math.max(scanBounds.xs,x-win);k<=Math.min(scanBounds.xe,x+win);k++){
+if(k===x)continue;
+if(isHi&&tp[k]>=0&&tp[k]<tp[x])isHi=false;
+if(isLo&&bt[k]>=0&&bt[k]>bt[x])isLo=false;
+}
+if(isHi)rawHighs.push({x:x,y:tp[x]});
+if(isLo)rawLows.push({x:x,y:bt[x]});
+}
+function thin(pts){
+var o=[],minGap=Math.max(16,Math.floor(spanW/15));
+for(var i=0;i<pts.length;i++){
+if(!o.length||pts[i].x-o[o.length-1].x>=minGap)o.push(pts[i]);
+else{var p=o[o.length-1];if(Math.abs(pts[i].y-p.y)>7)o[o.length-1]=pts[i];}
+}
+return o;
+}
+var highs=thin(rawHighs),lows=thin(rawLows);
+if(highs.length>7)highs=highs.slice(highs.length-7);
+if(lows.length>7)lows=lows.slice(lows.length-7);
+return {highs:highs,lows:lows};
+}
+
+function trim(pts){
+if(pts.length<5)return pts;
+var n=pts.length,sx=0,sy=0,sxx=0,sxy=0,i;
+for(i=0;i<n;i++){sx+=pts[i].x;sy+=pts[i].y;sxx+=pts[i].x*pts[i].x;sxy+=pts[i].x*pts[i].y;}
+var den=n*sxx-sx*sx;if(Math.abs(den)<1e-6)return pts;
+var m=(n*sxy-sx*sy)/den,b=(sy-m*sx)/n;
+var res=pts.map(function(q){return Math.abs(q.y-(m*q.x+b));});
+var med=res.slice().sort(function(a,c){return a-c;})[Math.floor(n/2)],lim=Math.max(lastH*.06,2.2*med);
+var k=pts.filter(function(q,j){return res[j]<=lim;});
+return k.length>=3?k:pts;
+}
+
+function fitLine(pts,mode,endCapX){
+if(!pts||pts.length<2)return null;
+pts=trim(pts);
+var spanX=pts[pts.length-1].x-pts[0].x;if(spanX<35)return null;
+var n=pts.length,sx=0,sy=0,sxx=0,sxy=0,i,errSum=0;
+for(i=0;i<n;i++){sx+=pts[i].x;sy+=pts[i].y;sxx+=pts[i].x*pts[i].x;sxy+=pts[i].x*pts[i].y;}
+var den=n*sxx-sx*sx;if(Math.abs(den)<1e-6)return null;
+var m=(n*sxy-sx*sy)/den,b=(sy-m*sx)/n,off=0;
+for(var j=0;j<n;j++){
+var d=pts[j].y-(m*pts[j].x+b);
+errSum+=Math.abs(d);
+if(mode==='top'&&d<off)off=d;
+if(mode==='bot'&&d>off)off=d;
+}
+b+=off*.5;
+var x0=pts[0].x,x1=(typeof endCapX==='number'&&endCapX>pts[n-1].x)?endCapX:pts[n-1].x;
+return {m:m,b:b,x0:x0,x1:x1,y0:m*x0+b,y1:m*x1+b,touches:Math.max(2,Math.min(6,n)),avgErr:errSum/n};
+}
+
+function calcScore(base,topLn,botLn,sqRatio){
+var touchBonus=Math.min(9,((topLn.touches+botLn.touches)-4)*2.2);
+var errPen=Math.min(12,Math.round(((topLn.avgErr+botLn.avgErr)/Math.max(1,lastH))*170));
+var sqBonus=Math.max(0,Math.min(8,Math.round((1-sqRatio)*20)));
+return Math.max(54,Math.min(91,Math.round(base+touchBonus+sqBonus-errPen)));
+}
+
+function detectChartPatterns(sw,end){
+var extraCards=[],extraLines=[],highs=sw.highs,lows=sw.lows;
+var chartH=Math.max(40,scanBounds.y1-scanBounds.y0);
+
+if(lows.length>=2){
+var l1=lows[lows.length-2],l2=lows[lows.length-1],diffLo=Math.abs(l1.y-l2.y);
+if(diffLo<=chartH*.045 && l2.x-l1.x>=24){
+var midHi=null;
+for(var i=0;i<highs.length;i++){
+if(highs[i].x>l1.x && highs[i].x<l2.x && (!midHi || highs[i].y<midHi.y)) midHi=highs[i];
+}
+if(midHi && Math.abs(((l1.y+l2.y)/2)-midHi.y)>=chartH*.06){
+var neckY=midHi.y,baseY=(l1.y+l2.y)/2,hPx=Math.abs(baseY-neckY);
+var tgtY=Math.max(scanBounds.y0+6,neckY-hPx),stpY=Math.min(scanBounds.y1-6,baseY+hPx*.2);
+var sc=Math.min(87,Math.max(62,Math.round(80-(diffLo/chartH)*210)));
+extraCards.push({dir:'up',badge:'İkili dip yapısı',conf:sc,desc:'İki dip benzer seviyede dengelendi; ara tepe (boyun çizgisi) aşımı yukarı dönüş için izlenir.',breakout:'Boyun çizgisi üstü kapanış',stop:'İkinci dip altı geçersizlik',target:'Formasyon yüksekliği kadar yukarı'});
+extraLines.push({x1:l1.x,y1:l1.y,x2:l2.x,y2:l2.y,color:'#22C55E',width:2.2});
+extraLines.push({x1:l1.x,y1:neckY,x2:Math.min(end+25,scanBounds.xe),y2:neckY,color:'#60A5FA',width:1.6,dash:'6 4'});
+extraLines.push({x1:l2.x,y1:tgtY,x2:Math.min(end+35,scanBounds.xe),y2:tgtY,color:'#38BDF8',width:1.8,dash:'4 4',isProj:true});
+extraLines.push({x1:l2.x,y1:stpY,x2:Math.min(end+25,scanBounds.xe),y2:stpY,color:'#EF4444',width:1.5,dash:'3 4',isProj:true});
+}
+}
+}
+
+if(highs.length>=2){
+var h1=highs[highs.length-2],h2=highs[highs.length-1],diffHi=Math.abs(h1.y-h2.y);
+if(diffHi<=chartH*.045 && h2.x-h1.x>=24){
+var midLo=null;
+for(var j=0;j<lows.length;j++){
+if(lows[j].x>h1.x && lows[j].x<h2.x && (!midLo || lows[j].y>midLo.y)) midLo=lows[j];
+}
+if(midLo && Math.abs(midLo.y-((h1.y+h2.y)/2))>=chartH*.06){
+var neckY2=midLo.y,topY=(h1.y+h2.y)/2,hPx2=Math.abs(neckY2-topY);
+var tgtY2=Math.min(scanBounds.y1-6,neckY2+hPx2),stpY2=Math.max(scanBounds.y0+6,topY-hPx2*.2);
+var sc2=Math.min(87,Math.max(62,Math.round(80-(diffHi/chartH)*210)));
+extraCards.push({dir:'down',badge:'İkili tepe yapısı',conf:sc2,desc:'İki tepe benzer direnç bandında karşılandı; ara dip (boyun çizgisi) kırılımı aşağı dönüş sinyali verir.',breakout:'Boyun çizgisi altı kapanış',stop:'İkinci tepe üstü geçersizlik',target:'Formasyon yüksekliği kadar aşağı'});
+extraLines.push({x1:h1.x,y1:h1.y,x2:h2.x,y2:h2.y,color:'#F97316',width:2.2});
+extraLines.push({x1:h1.x,y1:neckY2,x2:Math.min(end+25,scanBounds.xe),y2:neckY2,color:'#60A5FA',width:1.6,dash:'6 4'});
+extraLines.push({x1:h2.x,y1:tgtY2,x2:Math.min(end+35,scanBounds.xe),y2:tgtY2,color:'#38BDF8',width:1.8,dash:'4 4',isProj:true});
+extraLines.push({x1:h2.x,y1:stpY2,x2:Math.min(end+25,scanBounds.xe),y2:stpY2,color:'#EF4444',width:1.5,dash:'3 4',isProj:true});
+}
+}
+}
+
+if(highs.length>=3){
+var shL=highs[highs.length-3],hd=highs[highs.length-2],shR=highs[highs.length-1];
+if(hd.y < shL.y - chartH*.04 && hd.y < shR.y - chartH*.04 && Math.abs(shL.y-shR.y) <= chartH*.07){
+var neckObo=(shL.y+shR.y)/2 + chartH*.08,hObo=Math.max(12,neckObo-hd.y);
+var tgtObo=Math.min(scanBounds.y1-6,neckObo+hObo),stpObo=Math.max(scanBounds.y0+6,shR.y-hObo*.15);
+var confObo=Math.min(85,Math.max(60,Math.round(79-(Math.abs(shL.y-shR.y)/chartH)*150)));
+extraCards.push({dir:'down',badge:'Omuz-Baş-Omuz (OBO) adayı',conf:confObo,desc:'Sol omuz, daha yüksek baş ve sağ omuz yapısı oluşuyor. Boyun çizgisi kırılımı aşağı dönüş için izlenir.',breakout:'Boyun çizgisi altı kapanış',stop:'Sağ omuz / baş üstü',target:'Baş-boyun farkı kadar aşağı'});
+extraLines.push({x1:shL.x,y1:shL.y,x2:hd.x,y2:hd.y,color:'#F97316',width:2});
+extraLines.push({x1:hd.x,y1:hd.y,x2:shR.x,y2:shR.y,color:'#F97316',width:2});
+extraLines.push({x1:shL.x,y1:neckObo,x2:Math.min(end+30,scanBounds.xe),y2
