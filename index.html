@@ -2,514 +2,78 @@
 <html lang="tr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Formasyon Tarayıcı</title>
 <style>
-:root{
-  --bg:#0B0F17;--surface:#131A26;--surface-2:#192232;--ink:#F1F5F9;--muted:#94A3B8;
-  --line:#232E42;--accent:#3B82F6;--accent-ink:#FFFFFF;--up:#22C55E;--down:#F97316;
-  --flat:#EAB308;--grid:rgba(148,163,184,.05)
-}
-html{scroll-padding-top:env(safe-area-inset-top,0px);color-scheme:dark}
-*{box-sizing:border-box}
-body{
-  margin:0;background:var(--bg);color:var(--ink);
-  font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Segoe UI',Roboto,Helvetica,Arial,sans-serif;
-  line-height:1.5;
-  background-image:radial-gradient(circle at 50% -10%,rgba(59,130,246,.12),transparent 50%),
-    linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);
-  background-size:auto,28px 28px,28px 28px;
-  padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)
-}
-main{max-width:640px;margin:0 auto;padding:24px 16px 56px}
-h1{font-size:clamp(1.75rem,6.5vw,2.45rem);line-height:1.12;font-weight:800;letter-spacing:-.025em;margin:0 0 8px}
-.lead{color:var(--muted);margin:0 0 20px;max-width:52ch;font-size:.96rem}
-.drop{
-  border:1.5px dashed #334155;background:var(--surface);border-radius:16px;
-  padding:24px 18px;text-align:center;transition:border-color .15s ease,background .15s ease
-}
-.drop.over{border-color:var(--accent);background:var(--surface-2)}
-.drop strong{display:block;font-size:clamp(1.22rem,4.5vw,1.45rem);font-weight:800;letter-spacing:-.02em;margin-bottom:6px;color:var(--ink)}
-.drop span{display:block;color:var(--muted);font-size:.9rem;margin-bottom:16px}
-.quick-row{display:flex;justify-content:center;gap:10px;flex-wrap:wrap}
-.pick-btn{
-  display:inline-block;background:var(--surface-2);color:var(--ink);border:1px solid #2E3C54;
-  border-radius:12px;padding:11px 20px;font-size:.94rem;font-weight:600;cursor:pointer;
-  transition:border-color .15s ease,background .15s ease
-}
-.pick-btn:hover{border-color:var(--accent);background:#1E293B}
-#file{position:fixed;left:-9999px;width:1px;height:1px;opacity:0}
-
-.stage{position:relative;margin-top:14px;line-height:0;user-select:none;touch-action:none}
-#preview{display:none;width:100%;height:auto;border-radius:14px;border:1px solid var(--line);background:var(--surface)}
-#ov{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;border-radius:14px}
-#roiCanvas{display:none;position:absolute;inset:0;width:100%;height:100%;border-radius:14px;cursor:crosshair}
-
-.controls-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
-@media (max-width:520px){.controls-grid{grid-template-columns:1fr}}
-.tog{
-  display:flex;align-items:center;gap:10px;padding:11px 14px;
-  background:var(--surface);border:1px solid var(--line);border-radius:12px;
-  color:var(--ink);font-size:.9rem;font-weight:500;user-select:none
-}
-.tog input{accent-color:var(--accent);width:18px;height:18px;flex:0 0 auto}
-
-.action-row{display:flex;gap:10px;margin-top:12px;flex-wrap:wrap}
-button{
-  font:inherit;font-weight:600;border:0;border-radius:12px;padding:14px 18px;
-  cursor:pointer;transition:transform .08s ease,opacity .15s ease,background .15s ease,border-color .15s ease
-}
-button:active:not(:disabled){transform:scale(.99)}
-#go{flex:1 1 200px;background:var(--accent);color:var(--accent-ink);font-size:1rem;box-shadow:0 8px 24px rgba(59,130,246,.22)}
-#go:hover:not(:disabled){background:#2563EB}
-#go:disabled{opacity:.42;cursor:not-allowed;box-shadow:none}
-.sec-btn{background:var(--surface-2);color:var(--ink);border:1px solid #2E3C54;padding:12px 14px;font-size:.88rem}
-.sec-btn:hover:not(:disabled){border-color:var(--accent);background:#1E293B}
-.sec-btn:disabled{opacity:.4;cursor:not-allowed}
-.sec-btn.active{border-color:var(--flat);color:var(--flat)}
-button:focus-visible,.pick-btn:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
-
-.legend{
-  display:none;flex-wrap:wrap;gap:10px 14px;margin-top:12px;padding:10px 14px;
-  background:rgba(19,26,38,.82);border:1px solid var(--line);border-radius:12px;font-size:.82rem;color:#CBD5E1
-}
-.legend i{display:inline-block;width:14px;height:3px;border-radius:99px;vertical-align:middle;margin-right:6px}
-
-#status{
-  margin:14px 0 0;padding:10px 12px;border-radius:10px;
-  background:rgba(19,26,38,.72);border:1px solid var(--line);color:var(--muted);font-size:.88rem
-}
-
-.card{
-  background:var(--surface);border:1px solid var(--line);border-left-width:5px;
-  border-radius:14px;padding:14px 16px;margin-top:12px
-}
-.card.up{border-left-color:var(--up)}.card.down{border-left-color:var(--down)}.card.flat{border-left-color:var(--flat)}
-.top{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
-.name{font-weight:700;font-size:1.04rem;color:var(--ink)}.tag{font-size:.86rem;font-weight:600;white-space:nowrap}
-.up .tag{color:var(--up)}.down .tag{color:var(--down)}.flat .tag{color:var(--flat)}
-.bar{height:6px;background:#1E293B;border-radius:999px;margin:10px 0 4px;overflow:hidden}
-.bar i{display:block;height:100%;border-radius:999px;background:currentColor}
-.up .bar i{color:var(--up)}.down .bar i{color:var(--down)}.flat .bar i{color:var(--flat)}
-.card p{margin:8px 0 0;color:#CBD5E1;font-size:.92rem}
-.levels{
-  display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px;padding-top:10px;
-  border-top:1px solid rgba(148,163,184,.12);font-size:.82rem
-}
-@media (max-width:480px){.levels{grid-template-columns:1fr}}
-.lvl{background:rgba(11,15,23,.55);padding:8px 10px;border-radius:9px;border:1px solid rgba(148,163,184,.1)}
-.lvl span{display:block;color:var(--muted);font-size:.74rem}
-.lvl strong{color:var(--ink);font-weight:600}
-
-.summary-box{background:var(--surface-2);border:1px solid #2B3952;border-radius:14px;padding:13px 16px;margin-top:18px}
-#summary{margin:0;font-size:.96rem;font-weight:600;color:var(--ink)}
-.sub-summary{margin:4px 0 0;font-size:.83rem;color:var(--muted)}
-
-.footer-bar{margin-top:28px;padding-top:14px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:14px}
-.note{margin:0;font-size:.84rem;color:var(--muted)}
-.footer-bottom{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
-.social-link{
-  display:inline-flex;align-items:center;gap:7px;padding:7px 12px;border-radius:999px;
-  background:var(--surface);border:1px solid var(--line);color:#CBD5E1;text-decoration:none;
-  font-size:.84rem;font-weight:600;transition:border-color .15s ease,color .15s ease
-}
-.social-link:hover{border-color:var(--accent);color:var(--ink)}
-.social-link svg{width:14px;height:14px;fill:currentColor;flex:0 0 auto}
+  body{margin:0;background:#0b0f17;color:#f1f5f9;font-family:system-ui,-apple-system,sans-serif;padding:20px}
+  .wrap{max-width:640px;margin:0 auto}
+  .box{border:2px dashed #334155;border-radius:14px;padding:24px;text-align:center;background:#131a26}
+  .btn{display:inline-block;margin-top:12px;padding:12px 20px;border-radius:10px;background:#3b82f6;color:#fff;font-weight:600;cursor:pointer}
+  #file{position:fixed;left:-9999px;opacity:0}
+  #status{margin-top:12px;padding:10px;border-radius:8px;background:#131a26;color:#cbd5e1;font-size:14px}
+  #preview{display:none;max-width:100%;height:auto;margin-top:16px;border-radius:12px;border:1px solid #232e42}
 </style>
 </head>
 <body>
-<main>
-<h1>Grafiği at, formasyonu gör.</h1>
-<p class="lead">Günlük veya periyodik grafiğin ekran görüntüsünü yükle. Kanal, üçgen, kama, TOBO/OBO ve ikili dip/tepe yapılarını uyum skoru ve hedef/geçersizlik bölgeleriyle analiz edelim.</p>
-
-<div class="drop" id="drop">
-<strong>Ekran görüntüsü yükle</strong>
-<span>galeriden seç, sürükle bırak ya da panodan yapıştır</span>
-<div class="quick-row">
-<label for="file" class="pick-btn" id="pickLabel">Galeriden seç</label>
+<div class="wrap">
+  <h1>Grafiği at, formasyonu gör.</h1>
+  <div class="box" id="box">
+    <div>Ekran görüntüsünü seç veya yapıştır</div>
+    <label for="file" class="btn">Galeriden seç</label>
+    <input type="file" id="file" accept="image/*">
+  </div>
+  <div id="status">1. Adım: Hazır</div>
+  <img id="preview" alt="Önizleme">
 </div>
-<input type="file" id="file" accept="image/*">
-</div>
-
-<div class="stage" id="stage">
-<img id="preview" alt="Yüklenen grafik önizlemesi">
-<svg id="ov" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"></svg>
-<canvas id="roiCanvas"></canvas>
-</div>
-
-<div class="controls-grid">
-<label class="tog"><input type="checkbox" id="tl" checked> Trend çizgisini göster</label>
-<label class="tog"><input type="checkbox" id="proj" checked> Hedef ve geçersizlik çizgilerini göster</label>
-</div>
-
-<div class="action-row">
-<button type="button" id="go" disabled>Formasyonları bul</button>
-<button type="button" class="sec-btn" id="roiBtn" disabled>Alan seç</button>
-<button type="button" class="sec-btn" id="resetRoiBtn" disabled>Tam grafik</button>
-<button type="button" class="sec-btn" id="exportBtn" disabled>Görseli indir</button>
-</div>
-
-<div class="legend" id="legend">
-<span><i style="background:#F97316"></i>Üst / Direnç</span>
-<span><i style="background:#22C55E"></i>Alt / Destek</span>
-<span><i style="background:#60A5FA"></i>Eksen / Boyun</span>
-<span><i style="background:#38BDF8"></i>Ölçülü Hedef</span>
-<span><i style="background:#EF4444"></i>Geçersizlik</span>
-</div>
-
-<p id="status" role="status">Sayfa hazır — dosya seçebilir veya görsel yapıştırabilirsin.</p>
-<div id="out"></div>
-
-<div class="footer-bar">
-<p class="note">Bu araç kurallara dayalı formasyon tespiti yapar, yatırım tavsiyesi vermez. “Uyum”, kuralların ne kadar tam sağlandığını gösterir, bir gerçekleşme olasılığı değildir. Kararlarını kendi araştırmana göre ver.</p>
-<div class="footer-bottom">
-<a class="social-link" href="https://t.me/bistgunlugu" target="_blank" rel="noopener noreferrer" aria-label="Telegram kanalımız @bistgunlugu">
-<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21.944 4.507a1.5 1.5 0 0 0-1.64-.245L2.78 11.025a1.5 1.5 0 0 0 .125 2.83l4.15 1.335 1.57 5.023a1.5 1.5 0 0 0 2.536.605l2.31-2.385 4.41 3.24a1.5 1.5 0 0 0 2.37-.94l2.22-13.5a1.5 1.5 0 0 0-.527-1.796zM9.8 14.32l8.14-7.35-6.52 8.76-.24 3.43-1.38-4.84z"/></svg>
-<span>@bistgunlugu</span>
-</a>
-<a class="social-link" href="https://x.com/BISTGunluk" target="_blank" rel="noopener noreferrer" aria-label="X üzerinde @BISTGunluk">
-<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>
-<span>@BISTGunluk</span>
-</a>
-</div>
-</div>
-</main>
 
 <script>
 (function(){
-var fileEl=document.getElementById('file'),drop=document.getElementById('drop'),
-prev=document.getElementById('preview'),go=document.getElementById('go'),roiBtn=document.getElementById('roiBtn'),
-resetRoiBtn=document.getElementById('resetRoiBtn'),exportBtn=document.getElementById('exportBtn'),
-roiCanvas=document.getElementById('roiCanvas'),status=document.getElementById('status'),
-out=document.getElementById('out'),ov=document.getElementById('ov'),
-tl=document.getElementById('tl'),proj=document.getElementById('proj'),legend=document.getElementById('legend');
+  var inp = document.getElementById('file');
+  var st = document.getElementById('status');
+  var img = document.getElementById('preview');
+  var objUrl = null;
 
-var lastResult=null,lastW=0,lastH=0,loadSeq=0,activeObjUrl=null;
-var roiBox=null,roiSelecting=false,roiStart=null,roiCurrent=null;
-var tp=[],bt=[],found=false,lastX=-1;
-var scanBounds={xs:0,xe:0,y0:0,y1:0};
+  function setStatus(t){ st.textContent = t; }
 
-function setSt(msg){ if(status) status.textContent=msg; }
+  function handleFile(f){
+    if(!f){ setStatus('Hata: Dosya nesnesi boş'); return; }
+    setStatus('2. Adım: Dosya alındı (' + (f.name || 'adsız') + ', ' + (f.type || 'tip yok') + ', ' + f.size + ' bayt)');
 
-function clearAnalysisUI(){
-out.textContent='';
-lastResult=null;
-ov.textContent='';
-legend.style.display='none';
-exportBtn.disabled=true;
-}
+    if(objUrl){ URL.revokeObjectURL(objUrl); objUrl = null; }
 
-function exitRoiMode(){
-roiSelecting=false;
-roiStart=null;
-roiCurrent=null;
-if(roiBtn){roiBtn.classList.remove('active');roiBtn.textContent='Alan seç';}
-if(roiCanvas)roiCanvas.style.display='none';
-}
+    var reader = new FileReader();
+    reader.onload = function(){
+      setStatus('3. Adım: FileReader bitti, görsele aktarılıyor...');
+      img.onload = function(){
+        img.style.display = 'block';
+        setStatus('4. Adım: TAMAM (' + img.naturalWidth + '×' + img.naturalHeight + ')');
+      };
+      img.onerror = function(){
+        setStatus('Hata: img.onerror tetiklendi');
+      };
+      img.src = reader.result;
+    };
+    reader.onerror = function(){
+      setStatus('Hata: FileReader onerror tetiklendi');
+    };
+    reader.readAsDataURL(f);
+  }
 
-function attachImgSrc(src, label, seq){
-prev.onload=function(){
-if(seq!==loadSeq) return;
-prev.style.display='block';
-go.disabled=false;
-roiBtn.disabled=false;
-resetRoiBtn.disabled=true;
-setSt('Yüklendi ('+label+', '+prev.naturalWidth+'×'+prev.naturalHeight+'). "Formasyonları bul"a bas veya "Alan seç" ile bölge daralt.');
-};
-prev.onerror=function(){
-if(seq!==loadSeq) return;
-go.disabled=true;
-setSt('Görsel açılamadı. Başka bir PNG/JPG dene.');
-};
-prev.src=src;
-}
+  inp.addEventListener('change', function(){
+    setStatus('1.5 Adım: change tetiklendi, dosya sayısı: ' + (inp.files ? inp.files.length : 0));
+    if(inp.files && inp.files[0]) handleFile(inp.files[0]);
+  });
 
-function loadFile(f, via){
-if(!f){ setSt('Dosya alınamadı ('+via+').'); return; }
-var seq=++loadSeq;
-clearAnalysisUI();
-roiBox=null;
-exitRoiMode();
-go.disabled=true;
-roiBtn.disabled=true;
-resetRoiBtn.disabled=true;
-var label=f.name||'pano';
-setSt('Seçildi ('+via+'): '+label+' — yükleniyor...');
-
-if(activeObjUrl){
-URL.revokeObjectURL(activeObjUrl);
-activeObjUrl=null;
-}
-
-if(typeof URL!=='undefined' && URL.createObjectURL){
-activeObjUrl=URL.createObjectURL(f);
-attachImgSrc(activeObjUrl,label,seq);
-}else{
-var reader=new FileReader();
-reader.onload=function(ev){
-if(seq!==loadSeq) return;
-attachImgSrc(ev.target.result,label,seq);
-};
-reader.onerror=function(){
-if(seq!==loadSeq) return;
-go.disabled=true;
-setSt('Dosya okunamadı.');
-};
-reader.readAsDataURL(f);
-}
-}
-
-fileEl.addEventListener('change',function(){
-setSt('Dosya seçimi algılandı...');
-var f=fileEl.files && fileEl.files[0];
-if(f){
-loadFile(f,'dosya');
-}else{
-setSt('Dosya seçilmedi.');
-}
-});
-
-['dragenter','dragover'].forEach(function(evName){
-drop.addEventListener(evName,function(ev){
-ev.preventDefault();
-if(ev.dataTransfer) ev.dataTransfer.dropEffect='copy';
-drop.classList.add('over');
-});
-});
-['dragleave','drop'].forEach(function(evName){
-drop.addEventListener(evName,function(ev){
-ev.preventDefault();
-drop.classList.remove('over');
-});
-});
-drop.addEventListener('drop',function(ev){
-var f=ev.dataTransfer&&ev.dataTransfer.files&&ev.dataTransfer.files[0];
-if(f) loadFile(f,'sürükle-bırak');
-});
-window.addEventListener('paste',function(ev){
-var items=(ev.clipboardData&&ev.clipboardData.items)||[];
-for(var i=0;i<items.length;i++){
-if(items[i].type&&items[i].type.indexOf('image')===0){
-ev.preventDefault();
-loadFile(items[i].getAsFile(),'yapıştır');
-return;
-}
-}
-});
-
-function getRelPos(e){
-var rect=roiCanvas.getBoundingClientRect();
-var cx=(e.touches&&e.touches[0])?e.touches[0].clientX:e.clientX;
-var cy=(e.touches&&e.touches[0])?e.touches[0].clientY:e.clientY;
-return {x:Math.max(0,Math.min(rect.width,cx-rect.left)),y:Math.max(0,Math.min(rect.height,cy-rect.top))};
-}
-function drawRoiPreview(){
-var rcx=roiCanvas.getContext('2d');
-rcx.clearRect(0,0,roiCanvas.width,roiCanvas.height);
-rcx.fillStyle='rgba(11,15,23,0.48)';rcx.fillRect(0,0,roiCanvas.width,roiCanvas.height);
-if(!roiStart||!roiCurrent)return;
-var x=Math.min(roiStart.x,roiCurrent.x),y=Math.min(roiStart.y,roiCurrent.y);
-var w=Math.abs(roiCurrent.x-roiStart.x),h=Math.abs(roiCurrent.y-roiStart.y);
-rcx.clearRect(x,y,w,h);rcx.strokeStyle='#3B82F6';rcx.lineWidth=2;rcx.strokeRect(x,y,w,h);
-}
-function enterRoiMode(){
-if(!prev.naturalWidth)return;
-roiSelecting=true;roiStart=null;roiCurrent=null;
-roiBtn.classList.add('active');roiBtn.textContent='İptal';
-roiCanvas.style.display='block';
-var rect=prev.getBoundingClientRect();
-roiCanvas.width=Math.max(1,Math.round(rect.width));roiCanvas.height=Math.max(1,Math.round(rect.height));
-drawRoiPreview();
-setSt('Fiyat mumlarının bulunduğu alanı sürükleyerek seç.');
-}
-roiCanvas.addEventListener('mousedown',function(e){if(roiSelecting){roiStart=getRelPos(e);roiCurrent=roiStart;drawRoiPreview();}});
-window.addEventListener('mousemove',function(e){if(roiSelecting&&roiStart){roiCurrent=getRelPos(e);drawRoiPreview();}});
-window.addEventListener('mouseup',function(e){
-if(!roiSelecting||!roiStart)return;
-var endPos=getRelPos(e),x=Math.min(roiStart.x,endPos.x),y=Math.min(roiStart.y,endPos.y),w=Math.abs(endPos.x-roiStart.x),h=Math.abs(endPos.y-roiStart.y);
-var rw=roiCanvas.width||1,rh=roiCanvas.height||1;
-exitRoiMode();
-if(w>24&&h>24){roiBox={nx0:x/rw,ny0:y/rh,nx1:(x+w)/rw,ny1:(y+h)/rh};resetRoiBtn.disabled=false;analyze();}
-});
-roiCanvas.addEventListener('touchstart',function(e){if(roiSelecting){e.preventDefault();roiStart=getRelPos(e);roiCurrent=roiStart;drawRoiPreview();}},{passive:false});
-roiCanvas.addEventListener('touchmove',function(e){if(roiSelecting&&roiStart){e.preventDefault();roiCurrent=getRelPos(e);drawRoiPreview();}},{passive:false});
-roiCanvas.addEventListener('touchend',function(e){
-if(!roiSelecting||!roiStart||!roiCurrent)return;
-e.preventDefault();
-var x=Math.min(roiStart.x,roiCurrent.x),y=Math.min(roiStart.y,roiCurrent.y),w=Math.abs(roiCurrent.x-roiStart.x),h=Math.abs(roiCurrent.y-roiStart.y);
-var rw=roiCanvas.width||1,rh=roiCanvas.height||1;
-exitRoiMode();
-if(w>24&&h>24){roiBox={nx0:x/rw,ny0:y/rh,nx1:(x+w)/rw,ny1:(y+h)/rh};resetRoiBtn.disabled=false;analyze();}
-},{passive:false});
-roiBtn.addEventListener('click',function(){if(roiSelecting)exitRoiMode();else enterRoiMode();});
-resetRoiBtn.addEventListener('click',function(){roiBox=null;resetRoiBtn.disabled=true;exitRoiMode();if(prev.naturalWidth)analyze();});
-
-function scan(w,h){
-var c=document.createElement('canvas');c.width=w;c.height=h;
-var cx=c.getContext('2d',{willReadFrequently:true});
-if(!cx){found=false;return;}
-cx.drawImage(prev,0,0,w,h);
-var D=cx.getImageData(0,0,w,h).data;
-
-var xs,xe,y0,y1;
-if(roiBox){
-xs=Math.max(0,Math.floor(roiBox.nx0*w));
-xe=Math.min(w-1,Math.ceil(roiBox.nx1*w));
-y0=Math.max(0,Math.floor(roiBox.ny0*h));
-y1=Math.min(h-1,Math.ceil(roiBox.ny1*h));
-}else{
-xs=Math.floor(w*.07);xe=Math.floor(w*.88);y0=Math.floor(h*.16);y1=Math.floor(h*.85);
-}
-scanBounds={xs:xs,xe:xe,y0:y0,y1:y1};
-
-var n=0,X,Y;
-lastX=-1;
-var lum=0,cnt=0;
-for(var q=0;q<D.length;q+=4*37){lum+=(D[q]+D[q+1]+D[q+2])/3;cnt++;}
-var dark=(lum/cnt)<120;
-function hit(idx){
-var r=D[idx],g=D[idx+1],b=D[idx+2];
-var gc=(g-r>22&&g>55&&Math.abs(g-b)<35),rc=(r-g>28&&r-b>22&&r>70&&Math.abs(g-b)<50);
-var lb=dark&&((r+g+b)/3>168&&Math.max(r,g,b)-Math.min(r,g,b)<42);
-var db=(!dark)&&((r+g+b)/3<85);
-return gc||rc||lb||db;
-}
-var rows=new Array(h).fill(0);
-for(Y=y0;Y<y1;Y++)for(X=xs;X<xe;X++)if(hit((Y*w+X)*4))rows[Y]++;
-tp=new Array(w).fill(-1);bt=new Array(w).fill(-1);
-for(X=xs;X<xe;X++){
-var colHits=0;
-for(Y=y0;Y<y1;Y++)if(hit((Y*w+X)*4))colHits++;
-if(colHits>(y1-y0)*.42)continue;
-var rs=-1,re=-1,bs=-1,be=-1,last=-9;
-for(Y=y0;Y<y1;Y++){
-if(rows[Y]>(xe-xs)*.55||!hit((Y*w+X)*4))continue;
-if(rs<0||Y-last>3)rs=Y;
-last=Y;re=Y;
-if(bs<0||(re-rs)>(be-bs)){bs=rs;be=re;}
-}
-if(bs>=0&&be-bs>=1&&(be-bs)<(y1-y0)*.65){tp[X]=bs;bt[X]=be;lastX=X;n++;}
-}
-found=n>(xe-xs)*.08;
-}
-
-function collectSwings(w){
-var spanW=Math.max(60,scanBounds.xe-scanBounds.xs);
-var win=Math.max(10,Math.floor(spanW/30)),rawHighs=[],rawLows=[];
-for(var x=scanBounds.xs;x<=scanBounds.xe;x++){
-if(tp[x]<0&&bt[x]<0)continue;
-var isHi=tp[x]>=0,isLo=bt[x]>=0;
-for(var k=Math.max(scanBounds.xs,x-win);k<=Math.min(scanBounds.xe,x+win);k++){
-if(k===x)continue;
-if(isHi&&tp[k]>=0&&tp[k]<tp[x])isHi=false;
-if(isLo&&bt[k]>=0&&bt[k]>bt[x])isLo=false;
-}
-if(isHi)rawHighs.push({x:x,y:tp[x]});
-if(isLo)rawLows.push({x:x,y:bt[x]});
-}
-function thin(pts){
-var o=[],minGap=Math.max(16,Math.floor(spanW/15));
-for(var i=0;i<pts.length;i++){
-if(!o.length||pts[i].x-o[o.length-1].x>=minGap)o.push(pts[i]);
-else{var p=o[o.length-1];if(Math.abs(pts[i].y-p.y)>7)o[o.length-1]=pts[i];}
-}
-return o;
-}
-var highs=thin(rawHighs),lows=thin(rawLows);
-if(highs.length>7)highs=highs.slice(highs.length-7);
-if(lows.length>7)lows=lows.slice(lows.length-7);
-return {highs:highs,lows:lows};
-}
-
-function trim(pts){
-if(pts.length<5)return pts;
-var n=pts.length,sx=0,sy=0,sxx=0,sxy=0,i;
-for(i=0;i<n;i++){sx+=pts[i].x;sy+=pts[i].y;sxx+=pts[i].x*pts[i].x;sxy+=pts[i].x*pts[i].y;}
-var den=n*sxx-sx*sx;if(Math.abs(den)<1e-6)return pts;
-var m=(n*sxy-sx*sy)/den,b=(sy-m*sx)/n;
-var res=pts.map(function(q){return Math.abs(q.y-(m*q.x+b));});
-var med=res.slice().sort(function(a,c){return a-c;})[Math.floor(n/2)],lim=Math.max(lastH*.06,2.2*med);
-var k=pts.filter(function(q,j){return res[j]<=lim;});
-return k.length>=3?k:pts;
-}
-
-function fitLine(pts,mode,endCapX){
-if(!pts||pts.length<2)return null;
-pts=trim(pts);
-var spanX=pts[pts.length-1].x-pts[0].x;if(spanX<35)return null;
-var n=pts.length,sx=0,sy=0,sxx=0,sxy=0,i,errSum=0;
-for(i=0;i<n;i++){sx+=pts[i].x;sy+=pts[i].y;sxx+=pts[i].x*pts[i].x;sxy+=pts[i].x*pts[i].y;}
-var den=n*sxx-sx*sx;if(Math.abs(den)<1e-6)return null;
-var m=(n*sxy-sx*sy)/den,b=(sy-m*sx)/n,off=0;
-for(var j=0;j<n;j++){
-var d=pts[j].y-(m*pts[j].x+b);
-errSum+=Math.abs(d);
-if(mode==='top'&&d<off)off=d;
-if(mode==='bot'&&d>off)off=d;
-}
-b+=off*.5;
-var x0=pts[0].x,x1=(typeof endCapX==='number'&&endCapX>pts[n-1].x)?endCapX:pts[n-1].x;
-return {m:m,b:b,x0:x0,x1:x1,y0:m*x0+b,y1:m*x1+b,touches:Math.max(2,Math.min(6,n)),avgErr:errSum/n};
-}
-
-function calcScore(base,topLn,botLn,sqRatio){
-var touchBonus=Math.min(9,((topLn.touches+botLn.touches)-4)*2.2);
-var errPen=Math.min(12,Math.round(((topLn.avgErr+botLn.avgErr)/Math.max(1,lastH))*170));
-var sqBonus=Math.max(0,Math.min(8,Math.round((1-sqRatio)*20)));
-return Math.max(54,Math.min(91,Math.round(base+touchBonus+sqBonus-errPen)));
-}
-
-function detectChartPatterns(sw,end){
-var extraCards=[],extraLines=[],highs=sw.highs,lows=sw.lows;
-var chartH=Math.max(40,scanBounds.y1-scanBounds.y0);
-
-if(lows.length>=2){
-var l1=lows[lows.length-2],l2=lows[lows.length-1],diffLo=Math.abs(l1.y-l2.y);
-if(diffLo<=chartH*.045 && l2.x-l1.x>=24){
-var midHi=null;
-for(var i=0;i<highs.length;i++){
-if(highs[i].x>l1.x && highs[i].x<l2.x && (!midHi || highs[i].y<midHi.y)) midHi=highs[i];
-}
-if(midHi && Math.abs(((l1.y+l2.y)/2)-midHi.y)>=chartH*.06){
-var neckY=midHi.y,baseY=(l1.y+l2.y)/2,hPx=Math.abs(baseY-neckY);
-var tgtY=Math.max(scanBounds.y0+6,neckY-hPx),stpY=Math.min(scanBounds.y1-6,baseY+hPx*.2);
-var sc=Math.min(87,Math.max(62,Math.round(80-(diffLo/chartH)*210)));
-extraCards.push({dir:'up',badge:'İkili dip yapısı',conf:sc,desc:'İki dip benzer seviyede dengelendi; ara tepe (boyun çizgisi) aşımı yukarı dönüş için izlenir.',breakout:'Boyun çizgisi üstü kapanış',stop:'İkinci dip altı geçersizlik',target:'Formasyon yüksekliği kadar yukarı'});
-extraLines.push({x1:l1.x,y1:l1.y,x2:l2.x,y2:l2.y,color:'#22C55E',width:2.2});
-extraLines.push({x1:l1.x,y1:neckY,x2:Math.min(end+25,scanBounds.xe),y2:neckY,color:'#60A5FA',width:1.6,dash:'6 4'});
-extraLines.push({x1:l2.x,y1:tgtY,x2:Math.min(end+35,scanBounds.xe),y2:tgtY,color:'#38BDF8',width:1.8,dash:'4 4',isProj:true});
-extraLines.push({x1:l2.x,y1:stpY,x2:Math.min(end+25,scanBounds.xe),y2:stpY,color:'#EF4444',width:1.5,dash:'3 4',isProj:true});
-}
-}
-}
-
-if(highs.length>=2){
-var h1=highs[highs.length-2],h2=highs[highs.length-1],diffHi=Math.abs(h1.y-h2.y);
-if(diffHi<=chartH*.045 && h2.x-h1.x>=24){
-var midLo=null;
-for(var j=0;j<lows.length;j++){
-if(lows[j].x>h1.x && lows[j].x<h2.x && (!midLo || lows[j].y>midLo.y)) midLo=lows[j];
-}
-if(midLo && Math.abs(midLo.y-((h1.y+h2.y)/2))>=chartH*.06){
-var neckY2=midLo.y,topY=(h1.y+h2.y)/2,hPx2=Math.abs(neckY2-topY);
-var tgtY2=Math.min(scanBounds.y1-6,neckY2+hPx2),stpY2=Math.max(scanBounds.y0+6,topY-hPx2*.2);
-var sc2=Math.min(87,Math.max(62,Math.round(80-(diffHi/chartH)*210)));
-extraCards.push({dir:'down',badge:'İkili tepe yapısı',conf:sc2,desc:'İki tepe benzer direnç bandında karşılandı; ara dip (boyun çizgisi) kırılımı aşağı dönüş sinyali verir.',breakout:'Boyun çizgisi altı kapanış',stop:'İkinci tepe üstü geçersizlik',target:'Formasyon yüksekliği kadar aşağı'});
-extraLines.push({x1:h1.x,y1:h1.y,x2:h2.x,y2:h2.y,color:'#F97316',width:2.2});
-extraLines.push({x1:h1.x,y1:neckY2,x2:Math.min(end+25,scanBounds.xe),y2:neckY2,color:'#60A5FA',width:1.6,dash:'6 4'});
-extraLines.push({x1:h2.x,y1:tgtY2,x2:Math.min(end+35,scanBounds.xe),y2:tgtY2,color:'#38BDF8',width:1.8,dash:'4 4',isProj:true});
-extraLines.push({x1:h2.x,y1:stpY2,x2:Math.min(end+25,scanBounds.xe),y2:stpY2,color:'#EF4444',width:1.5,dash:'3 4',isProj:true});
-}
-}
-}
-
-if(highs.length>=3){
-var shL=highs[highs.length-3],hd=highs[highs.length-2],shR=highs[highs.length-1];
-if(hd.y < shL.y - chartH*.04 && hd.y < shR.y - chartH*.04 && Math.abs(shL.y-shR.y) <= chartH*.07){
-var neckObo=(shL.y+shR.y)/2 + chartH*.08,hObo=Math.max(12,neckObo-hd.y);
-var tgtObo=Math.min(scanBounds.y1-6,neckObo+hObo),stpObo=Math.max(scanBounds.y0+6,shR.y-hObo*.15);
-var confObo=Math.min(85,Math.max(60,Math.round(79-(Math.abs(shL.y-shR.y)/chartH)*150)));
-extraCards.push({dir:'down',badge:'Omuz-Baş-Omuz (OBO) adayı',conf:confObo,desc:'Sol omuz, daha yüksek baş ve sağ omuz yapısı oluşuyor. Boyun çizgisi kırılımı aşağı dönüş için izlenir.',breakout:'Boyun çizgisi altı kapanış',stop:'Sağ omuz / baş üstü',target:'Baş-boyun farkı kadar aşağı'});
-extraLines.push({x1:shL.x,y1:shL.y,x2:hd.x,y2:hd.y,color:'#F97316',width:2});
-extraLines.push({x1:hd.x,y1:hd.y,x2:shR.x,y2:shR.y,color:'#F97316',width:2});
-extraLines.push({x1:shL.x,y1:neckObo,x2:Math.min(end+30,scanBounds.xe),y2
+  window.addEventListener('paste', function(e){
+    var items = (e.clipboardData && e.clipboardData.items) || [];
+    for(var i=0;i<items.length;i++){
+      if(items[i].type && items[i].type.indexOf('image') === 0){
+        handleFile(items[i].getAsFile());
+        break;
+      }
+    }
+  });
+})();
+</script>
+</body>
+</html>
