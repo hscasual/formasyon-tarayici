@@ -127,7 +127,7 @@ button:focus-visible,.pick-btn:focus-visible{outline:3px solid var(--accent);out
 <body>
 <main>
 <h1>Grafiği at, formasyonu gör.</h1>
-<p class="lead">Günlük veya periyodik grafiğin ekran görüntüsünü yükle. Kanal, üçgen, kama, TOBO/OBO ve ikili dip/tepe yapılarını uyum skoru ve hedef/geçersizlik bölgeleriyle analiz edelim.</p>
+<p class="lead">Günlük grafiğin ekran görüntüsünü yükle. Kanal, üçgen, kama, OBO/TOBO ve ikili dip/tepe yapılarını uyum skoruyla gösterelim. Grafiğin dışındaki menü ve reklamlar için “Alan seç”i kullan.</p>
 
 <div class="cats" aria-label="Taranan formasyon kategorileri">
 <span class="cat-pill">Kanal &amp; Bant</span>
@@ -135,7 +135,7 @@ button:focus-visible,.pick-btn:focus-visible{outline:3px solid var(--accent);out
 <span class="cat-pill">Yükselen / Düşen Kama</span>
 <span class="cat-pill">OBO &amp; TOBO</span>
 <span class="cat-pill">İkili Dip / Tepe</span>
-<span class="cat-pill">Kırılım &amp; Hedef</span>
+<span class="cat-pill">Kırılım Seviyeleri</span>
 </div>
 
 <div class="drop" id="drop">
@@ -155,7 +155,7 @@ button:focus-visible,.pick-btn:focus-visible{outline:3px solid var(--accent);out
 
 <div class="controls-grid">
 <label class="tog"><input type="checkbox" id="tl" checked> Trend çizgisini göster</label>
-<label class="tog"><input type="checkbox" id="proj" checked> Hedef ve geçersizlik çizgilerini göster</label>
+<label class="tog"><input type="checkbox" id="proj"> Ölçülü hareket çizgilerini göster (ek bilgi)</label>
 </div>
 
 <div class="action-row">
@@ -169,8 +169,8 @@ button:focus-visible,.pick-btn:focus-visible{outline:3px solid var(--accent);out
 <span><i style="background:#F97316"></i>Üst / Direnç</span>
 <span><i style="background:#22C55E"></i>Alt / Destek</span>
 <span><i style="background:#60A5FA"></i>Eksen / Boyun</span>
-<span><i style="background:#38BDF8"></i>Ölçülü Hedef</span>
-<span><i style="background:#EF4444"></i>Geçersizlik</span>
+<span><i style="background:#38BDF8"></i>Ölçülü hareket</span>
+<span><i style="background:#EF4444"></i>Bozulma seviyesi</span>
 </div>
 
 <p id="status" role="status">Sayfa hazır — dosya seçebilir veya görsel yapıştırabilirsin.</p>
@@ -243,51 +243,29 @@ roiBtn.disabled=true;
 resetRoiBtn.disabled=true;
 var label=(f.name||'pano')+' ['+(f.type||'tip yok')+', '+f.size+'B]';
 setSt('Seçildi ('+via+'): '+label);
-
-if(activeObjUrl){
-try{ URL.revokeObjectURL(activeObjUrl); }catch(_e){}
-activeObjUrl=null;
-}
-
+if(activeObjUrl){try{ URL.revokeObjectURL(activeObjUrl); }catch(_e){} activeObjUrl=null;}
 function onImgReady(){
 if(seq!==loadSeq) return;
-var w=prev.naturalWidth||prev.width||640;
-var h=prev.naturalHeight||prev.height||360;
-activateLoaded(label, w, h, seq);
+activateLoaded(label, prev.naturalWidth||prev.width||640, prev.naturalHeight||prev.height||360, seq);
 }
-
 prev.onload=onImgReady;
 prev.onerror=function(){
 if(seq!==loadSeq) return;
 if(typeof createImageBitmap==='function'){
 createImageBitmap(f).then(function(bm){
 if(seq!==loadSeq) return;
-var tmp=document.createElement('canvas');
-tmp.width=bm.width;
-tmp.height=bm.height;
+var tmp=document.createElement('canvas');tmp.width=bm.width;tmp.height=bm.height;
 var tcx=tmp.getContext('2d');
 if(tcx){
 tcx.drawImage(bm,0,0);
 prev.onload=onImgReady;
-prev.onerror=function(){
-if(seq!==loadSeq) return;
-go.disabled=true;
-setSt('Görsel açılamadı: '+label);
-};
+prev.onerror=function(){if(seq!==loadSeq) return;go.disabled=true;setSt('Görsel açılamadı: '+label);};
 prev.src=tmp.toDataURL('image/png');
 }
 if(bm.close) bm.close();
-}).catch(function(){
-if(seq!==loadSeq) return;
-go.disabled=true;
-setSt('Görsel açılamadı: '+label);
-});
-}else{
-go.disabled=true;
-setSt('Görsel açılamadı: '+label);
-}
+}).catch(function(){if(seq!==loadSeq) return;go.disabled=true;setSt('Görsel açılamadı: '+label);});
+}else{go.disabled=true;setSt('Görsel açılamadı: '+label);}
 };
-
 var reader=new FileReader();
 reader.onload=function(){
 if(seq!==loadSeq) return;
@@ -296,23 +274,16 @@ if(prev.complete && prev.naturalWidth>0) onImgReady();
 };
 reader.onerror=function(){
 if(seq!==loadSeq) return;
-if(typeof URL!=='undefined' && URL.createObjectURL){
-activeObjUrl=URL.createObjectURL(f);
-prev.src=activeObjUrl;
-}else{
-go.disabled=true;
-setSt('Dosya okunamadı.');
-}
+if(typeof URL!=='undefined' && URL.createObjectURL){activeObjUrl=URL.createObjectURL(f);prev.src=activeObjUrl;}
+else{go.disabled=true;setSt('Dosya okunamadı.');}
 };
 reader.readAsDataURL(f);
 }
 
 fileEl.addEventListener('change',function(){
-var f=fileEl.files && fileEl.files[0];
-if(f){
-loadFile(f,'dosya');
-}else{
-setSt('Dosya seçimi boş döndü.');
+if(fileEl.files && fileEl.files[0]){
+loadFile(fileEl.files[0],'dosya');
+fileEl.value='';
 }
 });
 
@@ -512,40 +483,40 @@ var chartH=Math.max(40,scanBounds.y1-scanBounds.y0);
 
 if(lows.length>=2){
 var l1=lows[lows.length-2],l2=lows[lows.length-1],diffLo=Math.abs(l1.y-l2.y);
-if(diffLo<=chartH*.045 && l2.x-l1.x>=24){
+if(diffLo<=chartH*.045 && l2.x-l1.x>=(scanBounds.xe-scanBounds.xs)*.12){
 var midHi=null;
 for(var i=0;i<highs.length;i++){
 if(highs[i].x>l1.x && highs[i].x<l2.x && (!midHi || highs[i].y<midHi.y)) midHi=highs[i];
 }
-if(midHi && Math.abs(((l1.y+l2.y)/2)-midHi.y)>=chartH*.06){
+if(midHi && Math.abs(((l1.y+l2.y)/2)-midHi.y)>=chartH*.09){
 var neckY=midHi.y,baseY=(l1.y+l2.y)/2,hPx=Math.abs(baseY-neckY);
 var tgtY=Math.max(scanBounds.y0+6,neckY-hPx),stpY=Math.min(scanBounds.y1-6,baseY+hPx*.2);
 var sc=Math.min(87,Math.max(62,Math.round(80-(diffLo/chartH)*210)));
-extraCards.push({dir:'up',badge:'İkili dip yapısı',conf:sc,desc:'İki dip benzer seviyede dengelendi; ara tepe (boyun çizgisi) aşımı yukarı dönüş için izlenir.',breakout:'Boyun çizgisi üstü kapanış',stop:'İkinci dip altı geçersizlik',target:'Formasyon yüksekliği kadar yukarı'});
-extraLines.push({x1:l1.x,y1:l1.y,x2:l2.x,y2:l2.y,color:'#22C55E',width:2.2});
-extraLines.push({x1:l1.x,y1:neckY,x2:Math.min(end+25,scanBounds.xe),y2:neckY,color:'#60A5FA',width:1.6,dash:'6 4'});
-extraLines.push({x1:l2.x,y1:tgtY,x2:Math.min(end+35,scanBounds.xe),y2:tgtY,color:'#38BDF8',width:1.8,dash:'4 4',isProj:true});
-extraLines.push({x1:l2.x,y1:stpY,x2:Math.min(end+25,scanBounds.xe),y2:stpY,color:'#EF4444',width:1.5,dash:'3 4',isProj:true});
+extraCards.push({dir:'up',badge:'İkili dip yapısı',conf:sc,desc:'İki dip benzer seviyede dengelendi; ara tepe (boyun çizgisi) aşımı klasik yorumda yukarı yönlü okunur.',breakout:'Boyun çizgisi üstü kapanış',stop:'İkinci dip altı geçersizlik',target:'Formasyon yüksekliği kadar yukarı'});
+extraLines.push({own:'İkili dip yapısı',x1:l1.x,y1:l1.y,x2:l2.x,y2:l2.y,color:'#22C55E',width:2.2});
+extraLines.push({own:'İkili dip yapısı',x1:l1.x,y1:neckY,x2:Math.min(end+25,scanBounds.xe),y2:neckY,color:'#60A5FA',width:1.6,dash:'6 4'});
+extraLines.push({own:'İkili dip yapısı',x1:l2.x,y1:tgtY,x2:Math.min(end+35,scanBounds.xe),y2:tgtY,color:'#38BDF8',width:1.8,dash:'4 4',isProj:true});
+extraLines.push({own:'İkili dip yapısı',x1:l2.x,y1:stpY,x2:Math.min(end+25,scanBounds.xe),y2:stpY,color:'#EF4444',width:1.5,dash:'3 4',isProj:true});
 }
 }
 }
 
 if(highs.length>=2){
 var h1=highs[highs.length-2],h2=highs[highs.length-1],diffHi=Math.abs(h1.y-h2.y);
-if(diffHi<=chartH*.045 && h2.x-h1.x>=24){
+if(diffHi<=chartH*.045 && h2.x-h1.x>=(scanBounds.xe-scanBounds.xs)*.12){
 var midLo=null;
 for(var j=0;j<lows.length;j++){
 if(lows[j].x>h1.x && lows[j].x<h2.x && (!midLo || lows[j].y>midLo.y)) midLo=lows[j];
 }
-if(midLo && Math.abs(midLo.y-((h1.y+h2.y)/2))>=chartH*.06){
+if(midLo && Math.abs(midLo.y-((h1.y+h2.y)/2))>=chartH*.09){
 var neckY2=midLo.y,topY=(h1.y+h2.y)/2,hPx2=Math.abs(neckY2-topY);
 var tgtY2=Math.min(scanBounds.y1-6,neckY2+hPx2),stpY2=Math.max(scanBounds.y0+6,topY-hPx2*.2);
 var sc2=Math.min(87,Math.max(62,Math.round(80-(diffHi/chartH)*210)));
-extraCards.push({dir:'down',badge:'İkili tepe yapısı',conf:sc2,desc:'İki tepe benzer direnç bandında karşılandı; ara dip (boyun çizgisi) kırılımı aşağı dönüş sinyali verir.',breakout:'Boyun çizgisi altı kapanış',stop:'İkinci tepe üstü geçersizlik',target:'Formasyon yüksekliği kadar aşağı'});
-extraLines.push({x1:h1.x,y1:h1.y,x2:h2.x,y2:h2.y,color:'#F97316',width:2.2});
-extraLines.push({x1:h1.x,y1:neckY2,x2:Math.min(end+25,scanBounds.xe),y2:neckY2,color:'#60A5FA',width:1.6,dash:'6 4'});
-extraLines.push({x1:h2.x,y1:tgtY2,x2:Math.min(end+35,scanBounds.xe),y2:tgtY2,color:'#38BDF8',width:1.8,dash:'4 4',isProj:true});
-extraLines.push({x1:h2.x,y1:stpY2,x2:Math.min(end+25,scanBounds.xe),y2:stpY2,color:'#EF4444',width:1.5,dash:'3 4',isProj:true});
+extraCards.push({dir:'down',badge:'İkili tepe yapısı',conf:sc2,desc:'İki tepe benzer direnç bandında karşılandı; ara dip (boyun çizgisi) kırılımı klasik yorumda aşağı yönlü okunur.',breakout:'Boyun çizgisi altı kapanış',stop:'İkinci tepe üstü geçersizlik',target:'Formasyon yüksekliği kadar aşağı'});
+extraLines.push({own:'İkili tepe yapısı',x1:h1.x,y1:h1.y,x2:h2.x,y2:h2.y,color:'#F97316',width:2.2});
+extraLines.push({own:'İkili tepe yapısı',x1:h1.x,y1:neckY2,x2:Math.min(end+25,scanBounds.xe),y2:neckY2,color:'#60A5FA',width:1.6,dash:'6 4'});
+extraLines.push({own:'İkili tepe yapısı',x1:h2.x,y1:tgtY2,x2:Math.min(end+35,scanBounds.xe),y2:tgtY2,color:'#38BDF8',width:1.8,dash:'4 4',isProj:true});
+extraLines.push({own:'İkili tepe yapısı',x1:h2.x,y1:stpY2,x2:Math.min(end+25,scanBounds.xe),y2:stpY2,color:'#EF4444',width:1.5,dash:'3 4',isProj:true});
 }
 }
 }
@@ -556,12 +527,12 @@ if(hd.y < shL.y - chartH*.04 && hd.y < shR.y - chartH*.04 && Math.abs(shL.y-shR.
 var neckObo=(shL.y+shR.y)/2 + chartH*.08,hObo=Math.max(12,neckObo-hd.y);
 var tgtObo=Math.min(scanBounds.y1-6,neckObo+hObo),stpObo=Math.max(scanBounds.y0+6,shR.y-hObo*.15);
 var confObo=Math.min(85,Math.max(60,Math.round(79-(Math.abs(shL.y-shR.y)/chartH)*150)));
-extraCards.push({dir:'down',badge:'Omuz-Baş-Omuz (OBO) adayı',conf:confObo,desc:'Sol omuz, daha yüksek baş ve sağ omuz yapısı oluşuyor. Boyun çizgisi kırılımı aşağı dönüş için izlenir.',breakout:'Boyun çizgisi altı kapanış',stop:'Sağ omuz / baş üstü',target:'Baş-boyun farkı kadar aşağı'});
-extraLines.push({x1:shL.x,y1:shL.y,x2:hd.x,y2:hd.y,color:'#F97316',width:2});
-extraLines.push({x1:hd.x,y1:hd.y,x2:shR.x,y2:shR.y,color:'#F97316',width:2});
-extraLines.push({x1:shL.x,y1:neckObo,x2:Math.min(end+30,scanBounds.xe),y2:neckObo,color:'#60A5FA',width:1.6,dash:'5 4'});
-extraLines.push({x1:shR.x,y1:tgtObo,x2:Math.min(end+35,scanBounds.xe),y2:tgtObo,color:'#38BDF8',width:1.8,dash:'4 4',isProj:true});
-extraLines.push({x1:shR.x,y1:stpObo,x2:Math.min(end+25,scanBounds.xe),y2:stpObo,color:'#EF4444',width:1.5,dash:'3 4',isProj:true});
+extraCards.push({dir:'down',badge:'Omuz-Baş-Omuz (OBO) adayı',conf:confObo,desc:'Sol omuz, daha yüksek baş ve sağ omuz yapısı oluşuyor. Boyun çizgisi kırılımı klasik yorumda aşağı yönlü okunur.',breakout:'Boyun çizgisi altı kapanış',stop:'Sağ omuz / baş üstü',target:'Baş-boyun farkı kadar aşağı'});
+extraLines.push({own:'Omuz-Baş-Omuz (OBO) adayı',x1:shL.x,y1:shL.y,x2:hd.x,y2:hd.y,color:'#F97316',width:2});
+extraLines.push({own:'Omuz-Baş-Omuz (OBO) adayı',x1:hd.x,y1:hd.y,x2:shR.x,y2:shR.y,color:'#F97316',width:2});
+extraLines.push({own:'Omuz-Baş-Omuz (OBO) adayı',x1:shL.x,y1:neckObo,x2:Math.min(end+30,scanBounds.xe),y2:neckObo,color:'#60A5FA',width:1.6,dash:'5 4'});
+extraLines.push({own:'Omuz-Baş-Omuz (OBO) adayı',x1:shR.x,y1:tgtObo,x2:Math.min(end+35,scanBounds.xe),y2:tgtObo,color:'#38BDF8',width:1.8,dash:'4 4',isProj:true});
+extraLines.push({own:'Omuz-Baş-Omuz (OBO) adayı',x1:shR.x,y1:stpObo,x2:Math.min(end+25,scanBounds.xe),y2:stpObo,color:'#EF4444',width:1.5,dash:'3 4',isProj:true});
 }
 }
 
@@ -571,16 +542,83 @@ if(tHead.y > tL.y + chartH*.04 && tHead.y > tR.y + chartH*.04 && Math.abs(tL.y-t
 var neckTobo=(tL.y+tR.y)/2 - chartH*.08,hTobo=Math.max(12,tHead.y-neckTobo);
 var tgtTobo=Math.max(scanBounds.y0+6,neckTobo-hTobo),stpTobo=Math.min(scanBounds.y1-6,tR.y+hTobo*.15);
 var confTobo=Math.min(85,Math.max(60,Math.round(79-(Math.abs(tL.y-tR.y)/chartH)*150)));
-extraCards.push({dir:'up',badge:'Ters Omuz-Baş-Omuz (TOBO) adayı',conf:confTobo,desc:'Sol omuz, daha derin baş ve sağ omuz dip yapısı izleniyor. Boyun çizgisi üstü kapanış yukarı dönüşü destekler.',breakout:'Boyun çizgisi üstü kapanış',stop:'Sağ omuz / baş altı',target:'Baş-boyun farkı kadar yukarı'});
-extraLines.push({x1:tL.x,y1:tL.y,x2:tHead.x,y2:tHead.y,color:'#22C55E',width:2});
-extraLines.push({x1:tHead.x,y1:tHead.y,x2:tR.x,y2:tR.y,color:'#22C55E',width:2});
-extraLines.push({x1:tL.x,y1:neckTobo,x2:Math.min(end+30,scanBounds.xe),y2:neckTobo,color:'#60A5FA',width:1.6,dash:'5 4'});
-extraLines.push({x1:tR.x,y1:tgtTobo,x2:Math.min(end+35,scanBounds.xe),y2:tgtTobo,color:'#38BDF8',width:1.8,dash:'4 4',isProj:true});
-extraLines.push({x1:tR.x,y1:stpTobo,x2:Math.min(end+25,scanBounds.xe),y2:stpTobo,color:'#EF4444',width:1.5,dash:'3 4',isProj:true});
+extraCards.push({dir:'up',badge:'Ters Omuz-Baş-Omuz (TOBO) adayı',conf:confTobo,desc:'Sol omuz, daha derin baş ve sağ omuz dip yapısı izleniyor. Boyun çizgisi üstü kapanış klasik yorumda yukarı yönlü okunur.',breakout:'Boyun çizgisi üstü kapanış',stop:'Sağ omuz / baş altı',target:'Baş-boyun farkı kadar yukarı'});
+extraLines.push({own:'Ters Omuz-Baş-Omuz (TOBO) adayı',x1:tL.x,y1:tL.y,x2:tHead.x,y2:tHead.y,color:'#22C55E',width:2});
+extraLines.push({own:'Ters Omuz-Baş-Omuz (TOBO) adayı',x1:tHead.x,y1:tHead.y,x2:tR.x,y2:tR.y,color:'#22C55E',width:2});
+extraLines.push({own:'Ters Omuz-Baş-Omuz (TOBO) adayı',x1:tL.x,y1:neckTobo,x2:Math.min(end+30,scanBounds.xe),y2:neckTobo,color:'#60A5FA',width:1.6,dash:'5 4'});
+extraLines.push({own:'Ters Omuz-Baş-Omuz (TOBO) adayı',x1:tR.x,y1:tgtTobo,x2:Math.min(end+35,scanBounds.xe),y2:tgtTobo,color:'#38BDF8',width:1.8,dash:'4 4',isProj:true});
+extraLines.push({own:'Ters Omuz-Baş-Omuz (TOBO) adayı',x1:tR.x,y1:stpTobo,x2:Math.min(end+25,scanBounds.xe),y2:stpTobo,color:'#EF4444',width:1.5,dash:'3 4',isProj:true});
 }
 }
 
 return {cards:extraCards,lines:extraLines};
+}
+
+function pivotPatterns(end){
+var w=tp.length,H=Math.max(40,lastH),spanW=Math.max(60,scanBounds.xe-scanBounds.xs);
+var k=Math.max(3,Math.round(w*.012)),thr=H*.09,P=[],x,j,hi,lo;
+for(x=scanBounds.xs;x<=scanBounds.xe&&x<w;x++){
+if(tp[x]<0)continue;hi=true;lo=true;
+for(j=Math.max(0,x-k);j<=Math.min(w-1,x+k);j++){if(tp[j]<0)continue;if(tp[j]<tp[x])hi=false;if(bt[j]>bt[x])lo=false;}
+if(hi)P.push({x:x,y:tp[x],t:'H'});else if(lo)P.push({x:x,y:bt[x],t:'L'});
+}
+var Z=[];
+P.forEach(function(q){var l=Z[Z.length-1];if(!l){Z.push(q);return;}
+if(l.t===q.t){if((q.t==='H'&&q.y<l.y)||(q.t==='L'&&q.y>l.y))Z[Z.length-1]=q;return;}
+if(Math.abs(q.y-l.y)>=thr)Z.push(q);});
+var n=Z.length,cards=[],lines=[],xe=scanBounds.xe;
+function pr(q,s){return -s*q.y;}
+function seg(a,b,col,wd,own,dash,isProj){var o={own:own,x1:a.x,y1:a.y,x2:b.x,y2:b.y,color:col,width:wd};if(dash)o.dash=dash;if(isProj)o.isProj=true;return o;}
+function clampY(y){return Math.max(scanBounds.y0+6,Math.min(scanBounds.y1-6,y));}
+function doubles(s){
+var T=s>0?'H':'L';
+for(var i=Math.max(0,n-5);i<=n-3;i++){
+var a=Z[i],m=Z[i+1],b=Z[i+2];
+if(a.t!==T||b.t!==T||m.t===T)continue;
+var ht=(pr(a,s)+pr(b,s))/2-pr(m,s),df=Math.abs(pr(a,s)-pr(b,s));
+if(ht<H*.08||df>ht*.15||b.x-a.x<spanW*.12)continue;
+var brk=Z.slice(i+3).some(function(q){return pr(q,s)<pr(m,s);});
+var nm=s>0?'Çift tepe':'Çift dip',col=s>0?'#F97316':'#22C55E',ex=Math.min(xe,end+25);
+var tY=clampY(m.y+(s>0?1:-1)*ht),sY=clampY((a.y+b.y)/2-(s>0?1:-1)*ht*.2);
+cards.push({dir:s>0?'down':'up',badge:nm,conf:Math.max(55,Math.min(90,Math.round(95-df/ht*250))),
+desc:'İki '+(s>0?'tepe':'dip')+' benzer seviyede. '+(brk?'Fiyat, aradaki '+(s>0?'dip':'tepe')+' seviyesindeki boyun çizgisini '+(s>0?'aşağı':'yukarı')+' geçmiş.':'Boyun çizgisi henüz '+(s>0?'aşağı':'yukarı')+' kırılmamış.')+' Klasik yorumda '+(s>0?'aşağı':'yukarı')+' yönlü okunur.',
+breakout:'Boyun çizgisi '+(s>0?'altı':'üstü')+' kapanış',stop:'İkinci '+(s>0?'tepe üstü':'dip altı'),target:'Formasyon yüksekliği kadar '+(s>0?'aşağı':'yukarı')});
+lines.push(seg(a,b,col,2.4,nm));
+lines.push(seg({x:a.x,y:m.y},{x:ex,y:m.y},'#60A5FA',1.6,nm,'6 4'));
+lines.push(seg({x:b.x,y:tY},{x:ex,y:tY},'#38BDF8',1.8,nm,'4 4',true));
+lines.push(seg({x:b.x,y:sY},{x:ex,y:sY},'#EF4444',1.5,nm,'3 4',true));
+return true;
+}
+return false;
+}
+function hs(s){
+var T=s>0?'H':'L';
+for(var i=Math.max(0,n-8);i<=n-5;i++){
+var p=Z.slice(i,i+5);
+if(p.length<5||p[0].t!==T||p[2].t!==T||p[4].t!==T)continue;
+var nk=(pr(p[1],s)+pr(p[3],s))/2,hd=pr(p[2],s)-nk,ls=pr(p[0],s)-nk,rs=pr(p[4],s)-nk;
+if(hd<H*.08||ls<hd*.25||rs<hd*.25)continue;
+if(pr(p[2],s)-Math.max(pr(p[0],s),pr(p[4],s))<hd*.15)continue;
+var sd=Math.abs(ls-rs)/hd,nd=Math.abs(pr(p[1],s)-pr(p[3],s))/hd;
+if(sd>.4||nd>.4||p[3].x===p[1].x)continue;
+var sl=(p[3].y-p[1].y)/(p[3].x-p[1].x),ex=Math.min(xe,end+30);
+function ny(xx){return p[1].y+sl*(xx-p[1].x);}
+var brk=Z.slice(i+5).some(function(q){return pr(q,s)<-s*ny(q.x);});
+var nm=s>0?'Omuz baş omuz':'Ters omuz baş omuz',col=s>0?'#F97316':'#22C55E';
+var hdPx=Math.abs(p[2].y-ny(p[2].x)),tY=clampY(ny(p[4].x)+(s>0?1:-1)*hdPx),sY=clampY(p[4].y-(s>0?1:-1)*hdPx*.15);
+cards.push({dir:s>0?'down':'up',badge:nm,conf:Math.max(55,Math.min(90,Math.round(92-sd*60-nd*50))),
+desc:'Ortadaki '+(s>0?'tepe':'dip')+' iki yandakinden belirgin '+(s>0?'yüksek':'derin')+'. '+(brk?'Fiyat boyun çizgisini '+(s>0?'aşağı':'yukarı')+' geçmiş.':'Boyun çizgisi henüz '+(s>0?'aşağı':'yukarı')+' kırılmamış.')+' Klasik yorumda '+(s>0?'aşağı':'yukarı')+' yönlü okunur.',
+breakout:'Boyun çizgisi '+(s>0?'altı':'üstü')+' kapanış',stop:'Sağ omuz ötesi',target:'Baş-boyun farkı kadar '+(s>0?'aşağı':'yukarı')});
+lines.push(seg(p[0],p[2],col,2.2,nm));lines.push(seg(p[2],p[4],col,2.2,nm));
+lines.push(seg({x:p[1].x,y:p[1].y},{x:ex,y:ny(ex)},'#60A5FA',1.6,nm,'5 4'));
+lines.push(seg({x:p[4].x,y:tY},{x:ex,y:tY},'#38BDF8',1.8,nm,'4 4',true));
+lines.push(seg({x:p[4].x,y:sY},{x:ex,y:sY},'#EF4444',1.5,nm,'3 4',true));
+return true;
+}
+return false;
+}
+if(!hs(1)&&!hs(-1)){if(!doubles(1))doubles(-1);}
+return {cards:cards,lines:lines};
 }
 
 function detectPatterns(){
@@ -647,10 +685,18 @@ if(brkDown){cards.push({dir:'down',badge:'Alt sınır kırılımı gözlemi',con
 else if(brkUp){cards.push({dir:'up',badge:'Üst sınır kırılımı gözlemi',conf:calcScore(70,topLn,botLn,sqRatio),desc:'Grafiğin sağ ucundaki son mumlarda fiyat üst sınır çizgisinin üzerinde yer alıyor.',breakout:'Üst çizgi üstünde kapanış',stop:'Üst çizgi altına dönüş',target:'Bant genişliği kadar yukarı'});}
 }
 
-var extra=detectChartPatterns(sw,end);
-extra.cards.forEach(function(c){cards.push(c);});
-extra.lines.forEach(function(l){lines.push(l);});
+var extra=pivotPatterns(end);
+if(extra.cards.length){
+extra.cards.sort(function(a,b){return b.conf-a.conf;});
+var best=extra.cards[0];
+cards=[best];
+lines=[];
+if(topLn)lines.push({x1:topLn.x0,y1:topLn.y0,x2:topLn.x1,y2:topLn.y1,color:'#F97316',width:1.4,dash:'2 5'});
+if(botLn)lines.push({x1:botLn.x0,y1:botLn.y0,x2:botLn.x1,y2:botLn.y1,color:'#22C55E',width:1.4,dash:'2 5'});
+extra.lines.forEach(function(l){if(l.own===best.badge)lines.push(l);});
+}
 
+if(cards.length>2){cards.sort(function(a,b){return b.conf-a.conf;});cards=cards.slice(0,2);}
 if(!cards.length){cards.push({dir:'flat',badge:'Net formasyon oluşmadı',conf:55,desc:'Fiyat yapısı tarandı ancak belirgin kanal ya da üçgen sıkışması görülmedi.',breakout:'Kırılım bekleniyor',stop:'Ana swing tepe/dip',target:'Yeni yapıda ölçülür'});}
 return {cards:cards,lines:lines,swings:sw};
 }
@@ -692,18 +738,17 @@ var bar=document.createElement('div');bar.className='bar';
 var fill=document.createElement('i');fill.style.width=c.conf+'%';bar.appendChild(fill);
 var p=document.createElement('p');p.textContent=c.desc;
 var lv=document.createElement('div');lv.className='levels';
-lv.innerHTML='<div class="lvl"><span>Kırılım</span><strong>'+c.breakout+'</strong></div>'+
-'<div class="lvl"><span>Geçersizlik</span><strong>'+c.stop+'</strong></div>'+
-'<div class="lvl"><span>Hedef</span><strong>'+c.target+'</strong></div>';
+lv.innerHTML='<div class="lvl"><span>Kırılım seviyesi</span><strong>'+c.breakout+'</strong></div>'+
+'<div class="lvl"><span>Bozulma seviyesi</span><strong>'+c.stop+'</strong></div>'+
+'<div class="lvl"><span>Ölçülü hareket</span><strong>'+c.target+'</strong></div>';
 card.appendChild(top);card.appendChild(bar);card.appendChild(p);card.appendChild(lv);
 out.appendChild(card);
 });
 }
 
 function analyze(){
-if(!prev.naturalWidth&&!prev.width){setSt('Önce bir grafik görseli yükle.');return;}
-var nw=prev.naturalWidth||prev.width,nh=prev.naturalHeight||prev.height;
-var w=Math.min(900,nw),h=Math.max(1,Math.round(w*nh/nw));
+if(!prev.naturalWidth||!prev.naturalHeight){setSt('Önce bir grafik görseli yükle.');return;}
+var w=Math.min(900,prev.naturalWidth),h=Math.max(1,Math.round(w*prev.naturalHeight/prev.naturalWidth));
 lastW=w;lastH=h;
 scan(w,h);
 if(!found){clearAnalysisUI();setSt('Grafikte yeterli mum ya da çizgi verisi okunamadı. Menü ve reklamlar olmadan, grafik net görünecek şekilde ekran görüntüsü al veya "Alan seç" kullan.');return;}
@@ -724,7 +769,7 @@ x.fillStyle='#F1F5F9';x.font='700 17px -apple-system,BlinkMacSystemFont,"Segoe U
 var topTitle=lastResult.cards[0]?(lastResult.cards[0].badge+' · Uyum %'+lastResult.cards[0].conf):'Formasyon Analizi';
 x.fillText(topTitle,16,25);
 x.fillStyle='#94A3B8';x.font='500 12px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif';
-x.fillText('@BISTGunluk · @bistgunlugum',16,44);
+x.fillText('@BISTGunluk · @bistgunlugu',16,44);
 x.drawImage(prev,0,headerH,outW,imgH);
 var scale=outW/(lastW||1);
 if(tl.checked||proj.checked){
